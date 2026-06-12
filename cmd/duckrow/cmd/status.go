@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/barysiuk/duckrow/internal/core"
@@ -49,6 +50,14 @@ If a path is given, shows status for that folder. Otherwise shows status for the
 
 		// Build MCP description lookup from registries (best-effort).
 		mcpDescriptions := buildMCPDescriptionMap(d)
+
+		if wantsJSON(cmd) {
+			status, err := buildJSONStatus(absPath, tracked, mcpDescriptions)
+			if err != nil {
+				return err
+			}
+			return writeJSON(status)
+		}
 
 		// Show folder status with tracking indicator
 		if err := showFolderStatus(absPath, tracked, mcpDescriptions); err != nil {
@@ -191,5 +200,57 @@ func skillRelPath(folderPath, skillPath string) string {
 }
 
 func init() {
+	addJSONFlag(statusCmd)
 	rootCmd.AddCommand(statusCmd)
+}
+
+func buildJSONStatus(path string, tracked bool, mcpDescriptions map[string]string) (jsonStatus, error) {
+	orch := core.NewOrchestrator()
+	allInstalled, err := orch.ScanFolder(path)
+	if err != nil {
+		return jsonStatus{}, fmt.Errorf("scanning folder: %w", err)
+	}
+
+	assets := make(map[string][]jsonAsset)
+	for _, s := range allInstalled[asset.KindSkill] {
+		assets[string(asset.KindSkill)] = append(assets[string(asset.KindSkill)], installedAssetJSON(s))
+	}
+
+	lf, _ := core.ReadLockFile(path)
+	for _, m := range core.AssetsByKind(lf, asset.KindMCP) {
+		j := lockedAssetJSON(m)
+		j.Description = mcpDescriptions[m.Name]
+		assets[string(asset.KindMCP)] = append(assets[string(asset.KindMCP)], j)
+	}
+
+	agentMap := make(map[string]*jsonAsset)
+	for _, sys := range system.Supporting(asset.KindAgent) {
+		installed, scanErr := sys.Scan(asset.KindAgent, path)
+		if scanErr != nil {
+			continue
+		}
+		for _, a := range installed {
+			info, ok := agentMap[a.Name]
+			if !ok {
+				info = &jsonAsset{Kind: asset.KindAgent, Name: a.Name, Description: a.Description}
+				agentMap[a.Name] = info
+			}
+			info.Systems = append(info.Systems, sys.DisplayName())
+		}
+	}
+	var agentNames []string
+	for name := range agentMap {
+		agentNames = append(agentNames, name)
+	}
+	sort.Strings(agentNames)
+	for _, name := range agentNames {
+		assets[string(asset.KindAgent)] = append(assets[string(asset.KindAgent)], *agentMap[name])
+	}
+
+	return jsonStatus{
+		Folder:  path,
+		Tracked: tracked,
+		Systems: systemsJSON(system.ActiveInFolder(path)),
+		Assets:  assets,
+	}, nil
 }

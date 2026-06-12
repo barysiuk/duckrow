@@ -137,6 +137,7 @@ Systems with an Agents Directory support `duckrow agent install` — duckrow ren
 ## Commands
 
 For the full command reference with all flags and examples, see [docs/cli_reference.md](docs/cli_reference.md).
+For machine-readable output formats, see [docs/json_reference.md](docs/json_reference.md).
 
 ### Bookmarks
 

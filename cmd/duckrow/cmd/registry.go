@@ -38,10 +38,12 @@ The repository must contain a duckrow.json manifest at its root.`,
 		if err != nil {
 			return err
 		}
-
 		// Check if registry with same repo already exists in config
 		for _, r := range cfg.Registries {
 			if r.Repo == args[0] {
+				if wantsJSON(cmd) {
+					return writeJSON(jsonResult{OK: true, Action: "registry.add", Registries: []jsonRegistry{registryJSON(r, manifest, "updated", "")}})
+				}
 				fmt.Fprintf(os.Stdout, "Updated registry: %s (%s)\n", manifest.Name, registrySummary(manifest))
 				return nil
 			}
@@ -57,6 +59,9 @@ The repository must contain a duckrow.json manifest at its root.`,
 			return fmt.Errorf("saving config: %w", err)
 		}
 
+		if wantsJSON(cmd) {
+			return writeJSON(jsonResult{OK: true, Action: "registry.add", Registries: []jsonRegistry{registryJSON(core.Registry{Name: manifest.Name, Repo: args[0]}, manifest, "added", "")}})
+		}
 		fmt.Fprintf(os.Stdout, "Added registry: %s (%s)\n", manifest.Name, registrySummary(manifest))
 		if manifest.Description != "" {
 			fmt.Fprintf(os.Stdout, "  %s\n", manifest.Description)
@@ -80,6 +85,20 @@ var registryListCmd = &cobra.Command{
 		cfg, err := d.config.Load()
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
+		}
+
+		if wantsJSON(cmd) {
+			registries := make([]jsonRegistry, 0, len(cfg.Registries))
+			rm := core.NewRegistryManager(d.config.RegistriesDir())
+			for _, reg := range cfg.Registries {
+				manifest, err := rm.LoadManifest(reg.Repo)
+				if err != nil {
+					registries = append(registries, registryJSON(reg, nil, "error", err.Error()))
+					continue
+				}
+				registries = append(registries, registryJSON(reg, manifest, "ok", ""))
+			}
+			return writeJSON(registries)
 		}
 
 		if len(cfg.Registries) == 0 {
@@ -178,6 +197,9 @@ var registryRefreshCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
+			if wantsJSON(cmd) {
+				return writeJSON(jsonResult{OK: true, Action: "registry.refresh", Registries: []jsonRegistry{registryJSON(*reg, manifest, "refreshed", "")}})
+			}
 			fmt.Fprintf(os.Stdout, "Refreshed: %s (%s)\n", manifest.Name, registrySummary(manifest))
 			printManifestWarnings(manifest)
 			return nil
@@ -185,8 +207,24 @@ var registryRefreshCmd = &cobra.Command{
 
 		// Refresh all
 		if len(cfg.Registries) == 0 {
+			if wantsJSON(cmd) {
+				return writeJSON([]jsonRegistry{})
+			}
 			fmt.Fprintln(os.Stdout, "No registries configured.")
 			return nil
+		}
+
+		if wantsJSON(cmd) {
+			registries := make([]jsonRegistry, 0, len(cfg.Registries))
+			for _, reg := range cfg.Registries {
+				manifest, err := rm.Refresh(reg.Repo)
+				if err != nil {
+					registries = append(registries, registryJSON(reg, nil, "error", err.Error()))
+					continue
+				}
+				registries = append(registries, registryJSON(reg, manifest, "refreshed", ""))
+			}
+			return writeJSON(registries)
 		}
 
 		for _, reg := range cfg.Registries {
@@ -245,6 +283,9 @@ var registryRemoveCmd = &cobra.Command{
 			fmt.Fprintf(os.Stderr, "Warning: could not remove local clone: %v\n", err)
 		}
 
+		if wantsJSON(cmd) {
+			return writeJSON(jsonResult{OK: true, Action: "registry.remove", Registries: []jsonRegistry{registryJSON(*reg, nil, "removed", "")}})
+		}
 		fmt.Fprintf(os.Stdout, "Removed registry: %s\n", reg.Name)
 		return nil
 	},
@@ -313,6 +354,10 @@ func registrySummary(manifest *core.RegistryManifest) string {
 
 func init() {
 	registryListCmd.Flags().BoolP("verbose", "v", false, "Show skills and MCPs in each registry")
+	addJSONFlag(registryAddCmd)
+	addJSONFlag(registryListCmd)
+	addJSONFlag(registryRefreshCmd)
+	addJSONFlag(registryRemoveCmd)
 	registryCmd.AddCommand(registryAddCmd)
 	registryCmd.AddCommand(registryListCmd)
 	registryCmd.AddCommand(registryRefreshCmd)

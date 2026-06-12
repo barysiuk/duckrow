@@ -23,6 +23,11 @@ stdout 'Folder: .*myproject \[tracked\]'
 stdout 'Skills: none installed'
 ! stdout 'not tracked'
 
+exec duckrow status myproject --json
+stdout '"folder":'
+stdout '"tracked": true'
+stdout '"assets": {'
+
 # Skill in agent-specific dir (.opencode/skills) is discovered with path annotation
 mkdir agentproject/.opencode/skills/tell-jokes
 cp opencode-skill.md agentproject/.opencode/skills/tell-jokes/SKILL.md

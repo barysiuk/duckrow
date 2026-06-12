@@ -49,6 +49,13 @@ var bookmarkAddCmd = &cobra.Command{
 			displayPath, _ = filepath.Abs(displayPath)
 		}
 
+		if wantsJSON(cmd) {
+			return writeJSON(jsonResult{
+				OK:      true,
+				Action:  "bookmark.add",
+				Folders: []jsonFolder{{Path: displayPath}},
+			})
+		}
 		fmt.Fprintf(os.Stdout, "Bookmarked: %s\n", displayPath)
 		return nil
 	},
@@ -73,6 +80,14 @@ var bookmarkListCmd = &cobra.Command{
 		folders, err := fm.List()
 		if err != nil {
 			return err
+		}
+
+		if wantsJSON(cmd) {
+			jsonFolders := make([]jsonFolder, 0, len(folders))
+			for _, f := range folders {
+				jsonFolders = append(jsonFolders, jsonFolder{Path: f.Path})
+			}
+			return writeJSON(jsonFolders)
 		}
 
 		if len(folders) == 0 {
@@ -109,12 +124,22 @@ var bookmarkRemoveCmd = &cobra.Command{
 			return err
 		}
 
+		if wantsJSON(cmd) {
+			return writeJSON(jsonResult{
+				OK:      true,
+				Action:  "bookmark.remove",
+				Folders: []jsonFolder{{Path: args[0]}},
+			})
+		}
 		fmt.Fprintf(os.Stdout, "Removed bookmark: %s\n", args[0])
 		return nil
 	},
 }
 
 func init() {
+	addJSONFlag(bookmarkAddCmd)
+	addJSONFlag(bookmarkListCmd)
+	addJSONFlag(bookmarkRemoveCmd)
 	bookmarkCmd.AddCommand(bookmarkAddCmd)
 	bookmarkCmd.AddCommand(bookmarkListCmd)
 	bookmarkCmd.AddCommand(bookmarkRemoveCmd)

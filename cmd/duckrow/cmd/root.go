@@ -43,12 +43,17 @@ Run without arguments to launch the interactive TUI.`,
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print version information",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if wantsJSON(cmd) {
+			return writeJSON(jsonResult{OK: true, Action: "version", Version: &jsonVersion{Version: Version, Commit: Commit, Date: Date}})
+		}
 		fmt.Printf("duckrow %s (commit: %s, built: %s)\n", Version, Commit, Date)
+		return nil
 	},
 }
 
 func init() {
+	addJSONFlag(versionCmd)
 	rootCmd.AddCommand(versionCmd)
 	registerAssetCommands()
 }
