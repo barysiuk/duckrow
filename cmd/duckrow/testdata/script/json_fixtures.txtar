@@ -1,0 +1,204 @@
+# Exact JSON fixture tests for schema drift detection.
+# These tests compare stdout against saved fixtures. If a schema changes, update
+# the fixture intentionally in the same change.
+
+exec duckrow version --json
+cmp stdout version.json
+
+mkdir myproject
+exec duckrow bookmark add myproject
+exec duckrow bookmark list --json
+cmpenv stdout bookmarks.json
+
+exec duckrow status myproject --json
+cmpenv stdout status-empty.json
+
+mkdir myproject/.agents/skills/code-review
+cp skill-md myproject/.agents/skills/code-review/SKILL.md
+exec duckrow skill list -d myproject --json
+cmp stdout skill-list.json
+
+mkdir myproject/.claude/agents
+mkdir myproject/.opencode/agents
+cp agent-md myproject/.claude/agents/deploy-specialist.md
+cp agent-md myproject/.opencode/agents/deploy-specialist.md
+exec duckrow agent list -d myproject --json
+cmp stdout agent-list.json
+
+cp lock-with-mcp myproject/duckrow.lock.json
+exec duckrow mcp list -d myproject --json
+cmp stdout mcp-list.json
+
+mkdir emptylock
+cp empty-lock emptylock/duckrow.lock.json
+exec duckrow sync -d emptylock --json
+cmp stdout sync-empty.json
+
+setup-git-repo registry-source team-assets review-skill deploy-skill
+exec duckrow registry add registry-source --json
+cmp stdout registry-add.json
+
+exec duckrow registry list --json
+cmp stdout registry-list.json
+
+exec duckrow skill uninstall code-review -d myproject --json
+cmp stdout skill-uninstall.json
+
+-- version.json --
+{
+  "ok": true,
+  "action": "version",
+  "version": {
+    "version": "dev",
+    "commit": "unknown",
+    "date": "unknown"
+  }
+}
+-- bookmarks.json --
+[
+  {
+    "path": "$WORK/myproject"
+  }
+]
+-- status-empty.json --
+{
+  "folder": "$WORK/myproject",
+  "tracked": true,
+  "assets": {}
+}
+-- skill-list.json --
+[
+  {
+    "kind": "skill",
+    "name": "code-review",
+    "description": "Review code changes",
+    "author": "acme",
+    "path": "myproject/.agents/skills/code-review"
+  }
+]
+-- agent-list.json --
+[
+  {
+    "kind": "agent",
+    "name": "deploy-specialist",
+    "description": "Deployment automation agent",
+    "systems": [
+      "Claude Code",
+      "OpenCode"
+    ]
+  }
+]
+-- mcp-list.json --
+[
+  {
+    "kind": "mcp",
+    "name": "internal-db",
+    "registry": "team-assets",
+    "configHash": "sha256:abc123",
+    "requiredEnv": [
+      "DB_URL"
+    ]
+  }
+]
+-- sync-empty.json --
+{
+  "ok": true,
+  "action": "sync",
+  "targetDir": "emptylock",
+  "counts": {},
+  "kinds": [
+    {
+      "kind": "skill",
+      "counts": {}
+    },
+    {
+      "kind": "mcp",
+      "counts": {}
+    },
+    {
+      "kind": "agent",
+      "counts": {}
+    }
+  ]
+}
+-- registry-add.json --
+{
+  "ok": true,
+  "action": "registry.add",
+  "registries": [
+    {
+      "name": "team-assets",
+      "repo": "registry-source",
+      "description": "team-assets skills",
+      "assets": {
+        "skills": 2
+      },
+      "status": "added"
+    }
+  ]
+}
+-- registry-list.json --
+[
+  {
+    "name": "team-assets",
+    "repo": "registry-source",
+    "description": "team-assets skills",
+    "assets": {
+      "skills": 2
+    },
+    "status": "ok"
+  }
+]
+-- skill-uninstall.json --
+{
+  "ok": true,
+  "action": "uninstall",
+  "kind": "skill",
+  "targetDir": "myproject",
+  "lockUpdated": true,
+  "counts": {
+    "removed": 1
+  },
+  "assets": [
+    {
+      "kind": "skill",
+      "name": "code-review"
+    }
+  ]
+}
+-- skill-md --
+---
+name: code-review
+description: Review code changes
+metadata:
+  author: acme
+---
+# Code Review
+-- agent-md --
+---
+name: deploy-specialist
+description: Deployment automation agent
+---
+# Deploy Specialist
+
+You help with deployments.
+-- lock-with-mcp --
+{
+  "lockVersion": 3,
+  "assets": [
+    {
+      "kind": "mcp",
+      "name": "internal-db",
+      "data": {
+        "registry": "team-assets",
+        "configHash": "sha256:abc123",
+        "requiredEnv": ["DB_URL"]
+      }
+    }
+  ]
+}
+-- empty-lock --
+{
+  "lockVersion": 3,
+  "assets": []
+}

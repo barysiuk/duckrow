@@ -1,0 +1,50 @@
+# Test standardized JSON output for asset commands
+
+mkdir myproject
+mkdir syncproject
+mkdir skill-source
+
+cp skill-md skill-source/SKILL.md
+setup-git-repo skill-source test-skills test-skill
+setup-config-override test-owner/test-repo skill-source
+
+exec duckrow skill install https://github.com/test-owner/test-repo -d myproject --json
+stdout '"action": "install"'
+stdout '"kind": "skill"'
+stdout '"name": "test-skill"'
+stdout '"lockUpdated": true'
+
+exec duckrow skill list -d myproject --json
+stdout '"kind": "skill"'
+stdout '"name": "test-skill"'
+stdout '"description": "A skill for testing"'
+! stdout '"Meta"'
+! stdout '"SystemName"'
+
+exec duckrow skill sync -d myproject --json
+stdout '"action": "sync"'
+stdout '"kind": "skill"'
+stdout '"skipped": 1'
+
+cp myproject/duckrow.lock.json syncproject/duckrow.lock.json
+exec duckrow sync -d syncproject --json
+stdout '"action": "sync"'
+stdout '"targetDir": "syncproject"'
+stdout '"installed":'
+! stdout 'Installed:'
+
+exec duckrow skill uninstall test-skill -d myproject --json
+stdout '"action": "uninstall"'
+stdout '"removed": 1'
+stdout '"name": "test-skill"'
+
+-- skill-md --
+---
+name: test-skill
+description: A skill for testing
+metadata:
+  author: acme
+---
+# Test Skill
+
+This is a test skill.

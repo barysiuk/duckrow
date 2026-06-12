@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -58,6 +57,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 	addSystemsFlag(installCmd)
 	installCmd.Flags().Bool("no-lock", false, "Skip lock file update")
 	installCmd.Flags().Bool("force", false, "Overwrite existing")
+	addJSONFlag(installCmd)
 	// Skill-specific flag
 	if kind == asset.KindSkill {
 		installCmd.Flags().Bool("internal", false, "Include internal skills")
@@ -76,6 +76,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 	uninstallCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
 	uninstallCmd.Flags().Bool("no-lock", false, "Remove without updating the lock file")
 	uninstallCmd.Flags().Bool("all", false, fmt.Sprintf("Remove all installed %ss", lower))
+	addJSONFlag(uninstallCmd)
 	parent.AddCommand(uninstallCmd)
 
 	// --- list ---
@@ -88,7 +89,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 		},
 	}
 	listCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
-	listCmd.Flags().Bool("json", false, "Output as JSON")
+	addJSONFlag(listCmd)
 	parent.AddCommand(listCmd)
 
 	// --- sync ---
@@ -103,6 +104,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 	syncCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
 	syncCmd.Flags().Bool("dry-run", false, "Show what would be done without making changes")
 	syncCmd.Flags().Bool("force", false, "Overwrite existing entries")
+	addJSONFlag(syncCmd)
 	addSystemsFlag(syncCmd)
 	parent.AddCommand(syncCmd)
 
@@ -117,7 +119,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 			},
 		}
 		outdatedCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
-		outdatedCmd.Flags().Bool("json", false, "Output as JSON for scripting")
+		addJSONFlag(outdatedCmd)
 		parent.AddCommand(outdatedCmd)
 
 		updateCmd := &cobra.Command{
@@ -131,6 +133,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 		updateCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
 		updateCmd.Flags().Bool("all", false, fmt.Sprintf("Update all %ss in the lock file", lower))
 		updateCmd.Flags().Bool("dry-run", false, "Show what would be updated without making changes")
+		addJSONFlag(updateCmd)
 		addSystemsFlag(updateCmd)
 		parent.AddCommand(updateCmd)
 	}
@@ -151,6 +154,7 @@ func runAssetInstall(cmd *cobra.Command, args []string, kind asset.Kind) error {
 	registryFilter, _ := cmd.Flags().GetString("registry")
 	noLock, _ := cmd.Flags().GetBool("no-lock")
 	force, _ := cmd.Flags().GetBool("force")
+	jsonOutput := wantsJSON(cmd)
 
 	cfg, err := d.config.Load()
 	if err != nil {
@@ -189,11 +193,11 @@ func runAssetInstall(cmd *cobra.Command, args []string, kind asset.Kind) error {
 
 	switch kind {
 	case asset.KindSkill:
-		return installSkill(cmd, orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, d)
+		return installSkill(cmd, orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, d)
 	case asset.KindMCP:
-		return installMCP(orch, cfg, arg, registryFilter, targetDir, targetSystems, noLock, force, d)
+		return installMCP(orch, cfg, arg, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, d)
 	case asset.KindAgent:
-		return installAgent(orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, d)
+		return installAgent(orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, d)
 	default:
 		return fmt.Errorf("install not implemented for kind %q", kind)
 	}
@@ -210,6 +214,7 @@ func installSkill(
 	targetDir string,
 	targetSystems []system.System,
 	noLock, force bool,
+	jsonOutput bool,
 	d *deps,
 ) error {
 	internal, _ := cmd.Flags().GetBool("internal")
@@ -261,13 +266,17 @@ func installSkill(
 		existingLock, _ = core.ReadLockFile(targetDir)
 	}
 
+	jsonAssets := make([]jsonAsset, 0, len(results))
+	lockUpdated := false
 	for _, r := range results {
-		fmt.Fprintf(os.Stdout, "Installed: %s\n", r.Asset.Name)
-		if r.Asset.PreparedPath != "" {
-			fmt.Fprintf(os.Stdout, "  Path: %s\n", r.Asset.PreparedPath)
-		}
-		if len(r.Systems) > 0 {
-			fmt.Fprintf(os.Stdout, "  Systems: %s\n", joinStrings(r.Systems))
+		if !jsonOutput {
+			fmt.Fprintf(os.Stdout, "Installed: %s\n", r.Asset.Name)
+			if r.Asset.PreparedPath != "" {
+				fmt.Fprintf(os.Stdout, "  Path: %s\n", r.Asset.PreparedPath)
+			}
+			if len(r.Systems) > 0 {
+				fmt.Fprintf(os.Stdout, "  Systems: %s\n", joinStrings(r.Systems))
+			}
 		}
 
 		if !noLock && r.Commit != "" {
@@ -295,10 +304,24 @@ func installSkill(
 			}
 			if lockErr := core.AddOrUpdateAsset(targetDir, entry); lockErr != nil {
 				fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
+			} else {
+				lockUpdated = true
 			}
 		} else if !noLock && r.Commit == "" {
 			fmt.Fprintf(os.Stderr, "Warning: could not determine commit for %q; not pinned in lock file\n", r.Asset.Name)
 		}
+		jsonAssets = append(jsonAssets, orchestratorResultJSON(r))
+	}
+	if jsonOutput {
+		return writeJSON(jsonResult{
+			OK:          true,
+			Action:      "install",
+			Kind:        asset.KindSkill,
+			TargetDir:   targetDir,
+			LockUpdated: lockUpdated,
+			Counts:      &jsonCounts{Installed: len(results)},
+			Assets:      jsonAssets,
+		})
 	}
 	return nil
 }
@@ -312,6 +335,7 @@ func installMCP(
 	targetDir string,
 	targetSystems []system.System,
 	noLock, force bool,
+	jsonOutput bool,
 	d *deps,
 ) error {
 	rm := core.NewRegistryManager(d.config.RegistriesDir())
@@ -336,7 +360,9 @@ func installMCP(
 		}
 	}
 
-	fmt.Fprintf(os.Stdout, "Installing MCP %q from registry %q...\n\n", name, mcpInfo.RegistryName)
+	if !jsonOutput {
+		fmt.Fprintf(os.Stdout, "Installing MCP %q from registry %q...\n\n", name, mcpInfo.RegistryName)
+	}
 
 	// Build asset from MCP entry.
 	meta, ok := mcpInfo.MCP.Meta.(asset.MCPMeta)
@@ -351,26 +377,37 @@ func installMCP(
 	}
 
 	// Install into each target system.
-	fmt.Fprintln(os.Stdout, "Wrote MCP config to:")
+	if !jsonOutput {
+		fmt.Fprintln(os.Stdout, "Wrote MCP config to:")
+	}
+	var systemResults []jsonSystemResult
 	for _, sys := range targetSystems {
 		configPath := resolveMCPConfigPathFromSystem(sys, targetDir)
 
 		err := sys.Install(a, targetDir, system.InstallOptions{Force: force})
 		if err != nil {
 			if strings.Contains(err.Error(), "already exists") {
-				fmt.Fprintf(os.Stdout, "  ! %-24s %q already exists\n", configPath, name)
+				if !jsonOutput {
+					fmt.Fprintf(os.Stdout, "  ! %-24s %q already exists\n", configPath, name)
+				}
+				systemResults = append(systemResults, jsonSystemResult{Name: sys.Name(), DisplayName: sys.DisplayName(), Path: configPath, Status: "skipped"})
 				continue
 			}
 			fmt.Fprintf(os.Stderr, "  x %-24s error: %s\n", configPath, err.Error())
+			systemResults = append(systemResults, jsonSystemResult{Name: sys.Name(), DisplayName: sys.DisplayName(), Path: configPath, Status: "error"})
 			continue
 		}
 
-		fmt.Fprintf(os.Stdout, "  + %-24s (%s)\n", configPath, sys.DisplayName())
+		if !jsonOutput {
+			fmt.Fprintf(os.Stdout, "  + %-24s (%s)\n", configPath, sys.DisplayName())
+		}
+		systemResults = append(systemResults, jsonSystemResult{Name: sys.Name(), DisplayName: sys.DisplayName(), Path: configPath, Status: "installed"})
 	}
 
 	// Update lock file.
+	requiredEnv := core.ExtractRequiredEnv(meta.Env)
+	lockUpdated := false
 	if !noLock {
-		requiredEnv := core.ExtractRequiredEnv(meta.Env)
 		data := map[string]any{
 			"registry":   mcpInfo.RegistryName,
 			"configHash": core.ComputeConfigHash(meta),
@@ -386,10 +423,13 @@ func installMCP(
 		if lockErr := core.AddOrUpdateAsset(targetDir, entry); lockErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 		} else {
-			fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+			lockUpdated = true
+			if !jsonOutput {
+				fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+			}
 		}
 
-		if len(requiredEnv) > 0 {
+		if len(requiredEnv) > 0 && !jsonOutput {
 			fmt.Fprintln(os.Stdout, "\n! The following environment variables are required:")
 			for _, v := range requiredEnv {
 				fmt.Fprintf(os.Stdout, "  %s  (used by %s)\n", v, name)
@@ -398,6 +438,18 @@ func installMCP(
 		}
 	}
 
+	if jsonOutput {
+		return writeJSON(jsonResult{
+			OK:          true,
+			Action:      "install",
+			Kind:        asset.KindMCP,
+			TargetDir:   targetDir,
+			LockUpdated: lockUpdated,
+			Counts:      &jsonCounts{Installed: countSystemStatus(systemResults, "installed"), Skipped: countSystemStatus(systemResults, "skipped"), Errors: countSystemStatus(systemResults, "error")},
+			Assets:      []jsonAsset{{Kind: asset.KindMCP, Name: name, Description: a.Description, Registry: mcpInfo.RegistryName, RequiredEnv: requiredEnv}},
+			Systems:     systemResults,
+		})
+	}
 	fmt.Fprintf(os.Stdout, "\nMCP %q installed successfully.\n", name)
 	return nil
 }
@@ -408,6 +460,7 @@ func installMCP(
 
 func runAssetUninstall(cmd *cobra.Command, args []string, kind asset.Kind) error {
 	all, _ := cmd.Flags().GetBool("all")
+	jsonOutput := wantsJSON(cmd)
 
 	if len(args) == 0 && !all {
 		return fmt.Errorf("specify a name or use --all")
@@ -427,36 +480,65 @@ func runAssetUninstall(cmd *cobra.Command, args []string, kind asset.Kind) error
 
 	switch kind {
 	case asset.KindSkill:
-		return uninstallSkill(orch, targetDir, args, all, noLock)
+		removed, err := uninstallSkill(orch, targetDir, args, all, noLock, jsonOutput)
+		if err != nil {
+			return err
+		}
+		if jsonOutput {
+			return writeJSON(uninstallResultJSON(kind, targetDir, !noLock && len(removed) > 0, removed))
+		}
+		return nil
 	case asset.KindMCP:
-		return uninstallMCP(targetDir, args, all, noLock)
+		removed, err := uninstallMCP(targetDir, args, all, noLock, jsonOutput)
+		if err != nil {
+			return err
+		}
+		if jsonOutput {
+			return writeJSON(uninstallResultJSON(kind, targetDir, !noLock && len(removed) > 0, removed))
+		}
+		return nil
 	case asset.KindAgent:
-		return uninstallAgent(orch, targetDir, args, all, noLock)
+		removed, err := uninstallAgent(orch, targetDir, args, all, noLock, jsonOutput)
+		if err != nil {
+			return err
+		}
+		if jsonOutput {
+			return writeJSON(uninstallResultJSON(kind, targetDir, !noLock && len(removed) > 0, removed))
+		}
+		return nil
 	default:
 		return fmt.Errorf("uninstall not implemented for kind %q", kind)
 	}
 }
 
-func uninstallSkill(orch *core.Orchestrator, targetDir string, args []string, all, noLock bool) error {
+func uninstallSkill(orch *core.Orchestrator, targetDir string, args []string, all, noLock, jsonOutput bool) ([]string, error) {
 	if all {
 		// Scan to find all installed skills, then remove each.
 		allInstalled, err := orch.ScanFolder(targetDir)
 		if err != nil {
-			return fmt.Errorf("scanning folder: %w", err)
+			return nil, fmt.Errorf("scanning folder: %w", err)
 		}
 		skills := allInstalled[asset.KindSkill]
 		if len(skills) == 0 {
-			fmt.Fprintln(os.Stdout, "No skills installed.")
-			return nil
+			if !jsonOutput {
+				fmt.Fprintln(os.Stdout, "No skills installed.")
+			}
+			return nil, nil
 		}
 
+		removed := make([]string, 0, len(skills))
 		for _, s := range skills {
 			if err := orch.RemoveAsset(asset.KindSkill, s.Name, targetDir, nil); err != nil {
-				return fmt.Errorf("removing %q: %w", s.Name, err)
+				return nil, fmt.Errorf("removing %q: %w", s.Name, err)
 			}
-			fmt.Fprintf(os.Stdout, "Removed: %s\n", s.Name)
+			if !jsonOutput {
+				fmt.Fprintf(os.Stdout, "Removed: %s\n", s.Name)
+			}
+			removed = append(removed, s.Name)
 		}
-		fmt.Fprintf(os.Stdout, "\nRemoved %d skill(s).\n", len(skills))
+		if !jsonOutput {
+			fmt.Fprintf(os.Stdout, "\nRemoved %d skill(s).\n", len(skills))
+		}
 
 		if !noLock {
 			for _, s := range skills {
@@ -465,47 +547,57 @@ func uninstallSkill(orch *core.Orchestrator, targetDir string, args []string, al
 				}
 			}
 		}
-		return nil
+		return removed, nil
 	}
 
 	// Single skill uninstall.
 	name := args[0]
 	if err := orch.RemoveAsset(asset.KindSkill, name, targetDir, nil); err != nil {
-		return err
+		return nil, err
 	}
-	fmt.Fprintf(os.Stdout, "Removed: %s\n", name)
+	if !jsonOutput {
+		fmt.Fprintf(os.Stdout, "Removed: %s\n", name)
+	}
 
 	if !noLock {
 		if lockErr := core.RemoveAssetEntry(targetDir, asset.KindSkill, name); lockErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 		}
 	}
-	return nil
+	return []string{name}, nil
 }
 
-func uninstallMCP(targetDir string, args []string, all, noLock bool) error {
+func uninstallMCP(targetDir string, args []string, all, noLock, jsonOutput bool) ([]string, error) {
 	lf, err := core.ReadLockFile(targetDir)
 	if err != nil {
-		return fmt.Errorf("reading lock file: %w", err)
+		return nil, fmt.Errorf("reading lock file: %w", err)
 	}
 	if lf == nil {
-		return fmt.Errorf("no duckrow.lock.json found in %s", targetDir)
+		return nil, fmt.Errorf("no duckrow.lock.json found in %s", targetDir)
 	}
 
 	if all {
 		lockedMCPs := core.AssetsByKind(lf, asset.KindMCP)
 		if len(lockedMCPs) == 0 {
-			fmt.Fprintln(os.Stdout, "No MCPs installed.")
-			return nil
+			if !jsonOutput {
+				fmt.Fprintln(os.Stdout, "No MCPs installed.")
+			}
+			return nil, nil
 		}
 
+		removed := make([]string, 0, len(lockedMCPs))
 		for _, m := range lockedMCPs {
-			if err := removeMCPFromSystems(m.Name, nil, targetDir); err != nil {
-				return err
+			if err := removeMCPFromSystems(m.Name, nil, targetDir, jsonOutput); err != nil {
+				return nil, err
 			}
-			fmt.Fprintf(os.Stdout, "Removed: %s\n", m.Name)
+			if !jsonOutput {
+				fmt.Fprintf(os.Stdout, "Removed: %s\n", m.Name)
+			}
+			removed = append(removed, m.Name)
 		}
-		fmt.Fprintf(os.Stdout, "\nRemoved %d MCP(s).\n", len(lockedMCPs))
+		if !jsonOutput {
+			fmt.Fprintf(os.Stdout, "\nRemoved %d MCP(s).\n", len(lockedMCPs))
+		}
 
 		// Remove all MCP entries from lock file.
 		if !noLock {
@@ -515,7 +607,7 @@ func uninstallMCP(targetDir string, args []string, all, noLock bool) error {
 				}
 			}
 		}
-		return nil
+		return removed, nil
 	}
 
 	// Single MCP uninstall.
@@ -523,29 +615,35 @@ func uninstallMCP(targetDir string, args []string, all, noLock bool) error {
 
 	lockedMCP := core.FindLockedAsset(lf, asset.KindMCP, name)
 	if lockedMCP == nil {
-		return fmt.Errorf("MCP %q not found in lock file", name)
+		return nil, fmt.Errorf("MCP %q not found in lock file", name)
 	}
 
-	fmt.Fprintf(os.Stdout, "Removing MCP %q...\n\n", name)
+	if !jsonOutput {
+		fmt.Fprintf(os.Stdout, "Removing MCP %q...\n\n", name)
+	}
 
-	if err := removeMCPFromSystems(name, nil, targetDir); err != nil {
-		return err
+	if err := removeMCPFromSystems(name, nil, targetDir, jsonOutput); err != nil {
+		return nil, err
 	}
 
 	if !noLock {
 		if lockErr := core.RemoveAssetEntry(targetDir, asset.KindMCP, name); lockErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 		} else {
-			fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+			if !jsonOutput {
+				fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+			}
 		}
 	}
 
-	fmt.Fprintf(os.Stdout, "\nMCP %q removed.\n", name)
-	return nil
+	if !jsonOutput {
+		fmt.Fprintf(os.Stdout, "\nMCP %q removed.\n", name)
+	}
+	return []string{name}, nil
 }
 
 // removeMCPFromSystems removes an MCP entry from agent config files.
-func removeMCPFromSystems(name string, agentNames []string, targetDir string) error {
+func removeMCPFromSystems(name string, agentNames []string, targetDir string, quiet bool) error {
 	var targetSystems []system.System
 	if len(agentNames) > 0 {
 		var err error
@@ -559,7 +657,9 @@ func removeMCPFromSystems(name string, agentNames []string, targetDir string) er
 		targetSystems = filterMCPCapable(system.All())
 	}
 
-	fmt.Fprintln(os.Stdout, "Removed from:")
+	if !quiet {
+		fmt.Fprintln(os.Stdout, "Removed from:")
+	}
 	for _, sys := range targetSystems {
 		if !sys.Supports(asset.KindMCP) {
 			continue
@@ -570,7 +670,9 @@ func removeMCPFromSystems(name string, agentNames []string, targetDir string) er
 			fmt.Fprintf(os.Stderr, "  x %-24s error: %s\n", configPath, err.Error())
 			continue
 		}
-		fmt.Fprintf(os.Stdout, "  - %-24s (%s)\n", configPath, sys.DisplayName())
+		if !quiet {
+			fmt.Fprintf(os.Stdout, "  - %-24s (%s)\n", configPath, sys.DisplayName())
+		}
 	}
 	return nil
 }
@@ -605,7 +707,7 @@ func runAssetList(cmd *cobra.Command, kind asset.Kind) error {
 	if err != nil {
 		return err
 	}
-	jsonOutput, _ := cmd.Flags().GetBool("json")
+	jsonOutput := wantsJSON(cmd)
 
 	orch := core.NewOrchestrator()
 	allInstalled, err := orch.ScanFolder(targetDir)
@@ -621,19 +723,18 @@ func runAssetList(cmd *cobra.Command, kind asset.Kind) error {
 		lockedMCPs := core.AssetsByKind(lf, asset.KindMCP)
 		if len(lockedMCPs) == 0 {
 			if jsonOutput {
-				fmt.Fprintln(os.Stdout, "[]")
+				return writeJSON([]jsonAsset{})
 			} else {
 				fmt.Fprintln(os.Stdout, "No MCPs installed.")
 			}
 			return nil
 		}
 		if jsonOutput {
-			data, err := json.MarshalIndent(lockedMCPs, "", "  ")
-			if err != nil {
-				return fmt.Errorf("marshaling JSON: %w", err)
+			assets := make([]jsonAsset, 0, len(lockedMCPs))
+			for _, m := range lockedMCPs {
+				assets = append(assets, lockedAssetJSON(m))
 			}
-			fmt.Fprintln(os.Stdout, string(data))
-			return nil
+			return writeJSON(assets)
 		}
 		for _, m := range lockedMCPs {
 			fmt.Fprintf(os.Stdout, "%s\n", m.Name)
@@ -649,7 +750,7 @@ func runAssetList(cmd *cobra.Command, kind asset.Kind) error {
 	// File-based assets (skills).
 	if len(items) == 0 {
 		if jsonOutput {
-			fmt.Fprintln(os.Stdout, "[]")
+			return writeJSON([]jsonAsset{})
 		} else {
 			handler, _ := asset.Get(kind)
 			fmt.Fprintf(os.Stdout, "No %ss installed.\n", strings.ToLower(handler.DisplayName()))
@@ -658,12 +759,11 @@ func runAssetList(cmd *cobra.Command, kind asset.Kind) error {
 	}
 
 	if jsonOutput {
-		data, err := json.MarshalIndent(items, "", "  ")
-		if err != nil {
-			return fmt.Errorf("marshaling JSON: %w", err)
+		assets := make([]jsonAsset, 0, len(items))
+		for _, item := range items {
+			assets = append(assets, installedAssetJSON(item))
 		}
-		fmt.Fprintln(os.Stdout, string(data))
-		return nil
+		return writeJSON(assets)
 	}
 
 	for _, item := range items {
@@ -692,9 +792,29 @@ func runAssetSync(cmd *cobra.Command, kind asset.Kind) error {
 	if err != nil {
 		return err
 	}
+	jsonOutput := wantsJSON(cmd)
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	targetDir, _ := resolveTargetDir(cmd)
 
 	handler, _ := asset.Get(kind)
 	display := handler.DisplayName()
+	if jsonOutput {
+		if err := writeJSON(jsonResult{
+			OK:          result.errors == 0,
+			Action:      "sync",
+			Kind:        kind,
+			TargetDir:   targetDir,
+			DryRun:      dryRun,
+			Counts:      &jsonCounts{Installed: result.installed, Skipped: result.skipped, Errors: result.errors},
+			RequiredEnv: result.requiredEnv,
+		}); err != nil {
+			return err
+		}
+		if result.errors > 0 {
+			return fmt.Errorf("%d %s(s) failed to sync", result.errors, strings.ToLower(display))
+		}
+		return nil
+	}
 
 	switch kind {
 	case asset.KindMCP:
@@ -728,6 +848,7 @@ func runAssetSyncInner(cmd *cobra.Command, kind asset.Kind) (*assetSyncResult, e
 
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	force, _ := cmd.Flags().GetBool("force")
+	quiet := wantsJSON(cmd)
 
 	targetSystems, err := resolveTargetSystems(cmd)
 	if err != nil {
@@ -749,11 +870,11 @@ func runAssetSyncInner(cmd *cobra.Command, kind asset.Kind) (*assetSyncResult, e
 
 	switch kind {
 	case asset.KindSkill:
-		return syncSkills(lf, cfg, targetDir, targetSystems, dryRun, force)
+		return syncSkills(lf, cfg, targetDir, targetSystems, dryRun, force, quiet)
 	case asset.KindMCP:
-		return syncMCPs(lf, cfg, targetDir, targetSystems, dryRun, force, d)
+		return syncMCPs(lf, cfg, targetDir, targetSystems, dryRun, force, quiet, d)
 	case asset.KindAgent:
-		return syncAgents(lf, cfg, targetDir, targetSystems, dryRun, force)
+		return syncAgents(lf, cfg, targetDir, targetSystems, dryRun, force, quiet)
 	default:
 		return &assetSyncResult{}, nil
 	}
@@ -764,7 +885,7 @@ func syncSkills(
 	cfg *core.Config,
 	targetDir string,
 	targetSystems []system.System,
-	dryRun, force bool,
+	dryRun, force, quiet bool,
 ) (*assetSyncResult, error) {
 	res := &assetSyncResult{}
 
@@ -781,7 +902,7 @@ func syncSkills(
 		if !force {
 			if _, statErr := os.Stat(skillDir); statErr == nil {
 				res.skipped++
-				if dryRun {
+				if dryRun && !quiet {
 					fmt.Fprintf(os.Stdout, "skip: %s (already installed)\n", skill.Name)
 				}
 				continue
@@ -789,7 +910,9 @@ func syncSkills(
 		}
 
 		if dryRun {
-			fmt.Fprintf(os.Stdout, "install: %s (commit %s)\n", skill.Name, core.TruncateCommit(skill.Commit))
+			if !quiet {
+				fmt.Fprintf(os.Stdout, "install: %s (commit %s)\n", skill.Name, core.TruncateCommit(skill.Commit))
+			}
 			res.installed++
 			continue
 		}
@@ -824,7 +947,9 @@ func syncSkills(
 			continue
 		}
 
-		fmt.Fprintf(os.Stdout, "Installed: %s\n", skill.Name)
+		if !quiet {
+			fmt.Fprintf(os.Stdout, "Installed: %s\n", skill.Name)
+		}
 		res.installed++
 	}
 
@@ -836,7 +961,7 @@ func syncMCPs(
 	cfg *core.Config,
 	targetDir string,
 	targetSystems []system.System,
-	dryRun, force bool,
+	dryRun, force, quiet bool,
 	d *deps,
 ) (*assetSyncResult, error) {
 	result := &assetSyncResult{
@@ -860,7 +985,9 @@ func syncMCPs(
 		}
 
 		if dryRun {
-			fmt.Fprintf(os.Stdout, "install: %s (from %s)\n", lockedMCP.Name, mcpInfo.RegistryName)
+			if !quiet {
+				fmt.Fprintf(os.Stdout, "install: %s (from %s)\n", lockedMCP.Name, mcpInfo.RegistryName)
+			}
 			result.installed++
 			for _, v := range lockedRequiredEnv(lockedMCP) {
 				result.requiredEnv[v] = append(result.requiredEnv[v], lockedMCP.Name)
@@ -907,7 +1034,9 @@ func syncMCPs(
 		}
 
 		if wrote {
-			fmt.Fprintf(os.Stdout, "Installed: %s\n", lockedMCP.Name)
+			if !quiet {
+				fmt.Fprintf(os.Stdout, "Installed: %s\n", lockedMCP.Name)
+			}
 			result.installed++
 		} else {
 			result.skipped++
@@ -936,7 +1065,7 @@ func runAssetOutdated(cmd *cobra.Command, kind asset.Kind) error {
 		return err
 	}
 
-	jsonOutput, _ := cmd.Flags().GetBool("json")
+	jsonOutput := wantsJSON(cmd)
 
 	lf, err := core.ReadLockFile(targetDir)
 	if err != nil {
@@ -949,7 +1078,7 @@ func runAssetOutdated(cmd *cobra.Command, kind asset.Kind) error {
 	lower := strings.ToLower(string(kind))
 	if len(core.AssetsByKind(lf, kind)) == 0 {
 		if jsonOutput {
-			fmt.Fprintln(os.Stdout, "[]")
+			return writeJSON([]jsonUpdateInfo{})
 		} else {
 			fmt.Fprintf(os.Stdout, "Lock file has no %ss.\n", lower)
 		}
@@ -971,12 +1100,7 @@ func runAssetOutdated(cmd *cobra.Command, kind asset.Kind) error {
 	}
 
 	if jsonOutput {
-		data, err := json.MarshalIndent(updates, "", "  ")
-		if err != nil {
-			return fmt.Errorf("marshaling JSON: %w", err)
-		}
-		fmt.Fprintln(os.Stdout, string(data))
-		return nil
+		return writeJSON(updateInfoJSON(updates))
 	}
 
 	header := strings.ToUpper(lower[:1]) + lower[1:]
@@ -1011,6 +1135,7 @@ func runAssetUpdate(cmd *cobra.Command, args []string, kind asset.Kind) error {
 
 	all, _ := cmd.Flags().GetBool("all")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	jsonOutput := wantsJSON(cmd)
 
 	if len(args) == 0 && !all {
 		article := "a"
@@ -1077,20 +1202,24 @@ func runAssetUpdate(cmd *cobra.Command, args []string, kind asset.Kind) error {
 
 	orch := core.NewOrchestrator()
 	var updated, skipped, errors int
+	var changed []jsonUpdateInfo
 
 	for _, u := range updates {
 		if !u.HasUpdate {
 			skipped++
-			if dryRun {
+			if dryRun && !jsonOutput {
 				fmt.Fprintf(os.Stdout, "skip: %s (up to date)\n", u.Name)
 			}
 			continue
 		}
 
 		if dryRun {
-			fmt.Fprintf(os.Stdout, "update: %s %s -> %s\n", u.Name,
-				core.TruncateCommit(u.InstalledCommit), core.TruncateCommit(u.AvailableCommit))
+			if !jsonOutput {
+				fmt.Fprintf(os.Stdout, "update: %s %s -> %s\n", u.Name,
+					core.TruncateCommit(u.InstalledCommit), core.TruncateCommit(u.AvailableCommit))
+			}
 			updated++
+			changed = append(changed, updateInfoJSON([]core.UpdateInfo{u})[0])
 			continue
 		}
 
@@ -1158,10 +1287,31 @@ func runAssetUpdate(cmd *cobra.Command, args []string, kind asset.Kind) error {
 			if lockErr := core.AddOrUpdateAsset(targetDir, entry); lockErr != nil {
 				fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 			}
-			fmt.Fprintf(os.Stdout, "Updated: %s %s -> %s\n", r.Asset.Name,
-				core.TruncateCommit(u.InstalledCommit), core.TruncateCommit(r.Commit))
+			if !jsonOutput {
+				fmt.Fprintf(os.Stdout, "Updated: %s %s -> %s\n", r.Asset.Name,
+					core.TruncateCommit(u.InstalledCommit), core.TruncateCommit(r.Commit))
+			}
 		}
 		updated++
+		changed = append(changed, updateInfoJSON([]core.UpdateInfo{u})[0])
+	}
+
+	if jsonOutput {
+		if err := writeJSON(jsonResult{
+			OK:        errors == 0,
+			Action:    "update",
+			Kind:      kind,
+			TargetDir: targetDir,
+			DryRun:    dryRun,
+			Counts:    &jsonCounts{Updated: updated, Skipped: skipped, Errors: errors},
+			Assets:    updateAssetsJSON(changed, kind),
+		}); err != nil {
+			return err
+		}
+		if errors > 0 {
+			return fmt.Errorf("%d %s(s) failed to update", errors, lower)
+		}
+		return nil
 	}
 
 	fmt.Fprintf(os.Stdout, "\nUpdate: %d updated, %d up-to-date, %d errors\n", updated, skipped, errors)
@@ -1210,6 +1360,7 @@ func installAgent(
 	targetDir string,
 	targetSystems []system.System,
 	noLock, force bool,
+	jsonOutput bool,
 	d *deps,
 ) error {
 	var source *core.ParsedSource
@@ -1259,7 +1410,7 @@ func installAgent(
 		}
 	}
 
-	if registryName != "" {
+	if registryName != "" && !jsonOutput {
 		fmt.Fprintf(os.Stdout, "Installing agent %q from registry %q...\n\n", arg, registryName)
 	}
 
@@ -1280,7 +1431,11 @@ func installAgent(
 		existingLock, _ = core.ReadLockFile(targetDir)
 	}
 
-	fmt.Fprintln(os.Stdout, "Wrote agent files to:")
+	if !jsonOutput {
+		fmt.Fprintln(os.Stdout, "Wrote agent files to:")
+	}
+	jsonAssets := make([]jsonAsset, 0, len(results))
+	lockUpdated := false
 	for _, r := range results {
 		for _, sysName := range r.Systems {
 			sys, ok := system.ByName(sysName)
@@ -1289,7 +1444,9 @@ func installAgent(
 			}
 			agentDir := sys.AssetDir(asset.KindAgent, targetDir)
 			relPath := filepath.Join(agentDir, r.Asset.Name+".md")
-			fmt.Fprintf(os.Stdout, "  + %-40s (%s)\n", relPath, sys.DisplayName())
+			if !jsonOutput {
+				fmt.Fprintf(os.Stdout, "  + %-40s (%s)\n", relPath, sys.DisplayName())
+			}
 		}
 
 		if !noLock && r.Commit != "" {
@@ -1318,11 +1475,27 @@ func installAgent(
 			if lockErr := core.AddOrUpdateAsset(targetDir, entry); lockErr != nil {
 				fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 			} else {
-				fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+				lockUpdated = true
+				if !jsonOutput {
+					fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+				}
 			}
 		} else if !noLock && r.Commit == "" {
 			fmt.Fprintf(os.Stderr, "Warning: could not determine commit for %q; not pinned in lock file\n", r.Asset.Name)
 		}
+		jsonAssets = append(jsonAssets, orchestratorResultJSON(r))
+	}
+
+	if jsonOutput {
+		return writeJSON(jsonResult{
+			OK:          true,
+			Action:      "install",
+			Kind:        asset.KindAgent,
+			TargetDir:   targetDir,
+			LockUpdated: lockUpdated,
+			Counts:      &jsonCounts{Installed: len(results)},
+			Assets:      jsonAssets,
+		})
 	}
 
 	if len(results) == 1 {
@@ -1332,17 +1505,19 @@ func installAgent(
 }
 
 // uninstallAgent handles agent-specific uninstall logic.
-func uninstallAgent(orch *core.Orchestrator, targetDir string, args []string, all, noLock bool) error {
+func uninstallAgent(orch *core.Orchestrator, targetDir string, args []string, all, noLock, jsonOutput bool) ([]string, error) {
 	if all {
 		// Scan to find all installed agents, then remove each.
 		allInstalled, err := orch.ScanFolder(targetDir)
 		if err != nil {
-			return fmt.Errorf("scanning folder: %w", err)
+			return nil, fmt.Errorf("scanning folder: %w", err)
 		}
 		agents := allInstalled[asset.KindAgent]
 		if len(agents) == 0 {
-			fmt.Fprintln(os.Stdout, "No agents installed.")
-			return nil
+			if !jsonOutput {
+				fmt.Fprintln(os.Stdout, "No agents installed.")
+			}
+			return nil, nil
 		}
 
 		// Deduplicate by name (agents appear per-system).
@@ -1357,11 +1532,15 @@ func uninstallAgent(orch *core.Orchestrator, targetDir string, args []string, al
 
 		for _, name := range uniqueNames {
 			if err := orch.RemoveAsset(asset.KindAgent, name, targetDir, nil); err != nil {
-				return fmt.Errorf("removing %q: %w", name, err)
+				return nil, fmt.Errorf("removing %q: %w", name, err)
 			}
-			fmt.Fprintf(os.Stdout, "Removed: %s\n", name)
+			if !jsonOutput {
+				fmt.Fprintf(os.Stdout, "Removed: %s\n", name)
+			}
 		}
-		fmt.Fprintf(os.Stdout, "\nRemoved %d agent(s).\n", len(uniqueNames))
+		if !jsonOutput {
+			fmt.Fprintf(os.Stdout, "\nRemoved %d agent(s).\n", len(uniqueNames))
+		}
 
 		if !noLock {
 			for _, name := range uniqueNames {
@@ -1370,7 +1549,7 @@ func uninstallAgent(orch *core.Orchestrator, targetDir string, args []string, al
 				}
 			}
 		}
-		return nil
+		return uniqueNames, nil
 	}
 
 	// Single agent uninstall.
@@ -1391,45 +1570,47 @@ func uninstallAgent(orch *core.Orchestrator, targetDir string, args []string, al
 		}
 	}
 	if !found {
-		return fmt.Errorf("agent %q not found in %s", name, targetDir)
+		return nil, fmt.Errorf("agent %q not found in %s", name, targetDir)
 	}
 
-	fmt.Fprintf(os.Stdout, "Removing agent %q...\n\n", name)
+	if !jsonOutput {
+		fmt.Fprintf(os.Stdout, "Removing agent %q...\n\n", name)
+	}
 
 	if err := orch.RemoveAsset(asset.KindAgent, name, targetDir, nil); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Show which systems the agent was removed from.
-	fmt.Fprintln(os.Stdout, "Removed from:")
-	for _, sys := range system.Supporting(asset.KindAgent) {
-		agentDir := sys.AssetDir(asset.KindAgent, targetDir)
-		relPath := filepath.Join(agentDir, name+".md")
-		fmt.Fprintf(os.Stdout, "  - %-40s (%s)\n", relPath, sys.DisplayName())
+	if !jsonOutput {
+		fmt.Fprintln(os.Stdout, "Removed from:")
+		for _, sys := range system.Supporting(asset.KindAgent) {
+			agentDir := sys.AssetDir(asset.KindAgent, targetDir)
+			relPath := filepath.Join(agentDir, name+".md")
+			fmt.Fprintf(os.Stdout, "  - %-40s (%s)\n", relPath, sys.DisplayName())
+		}
 	}
 
 	if !noLock {
 		if lockErr := core.RemoveAssetEntry(targetDir, asset.KindAgent, name); lockErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 		} else {
-			fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+			if !jsonOutput {
+				fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+			}
 		}
 	}
 
-	fmt.Fprintf(os.Stdout, "\nAgent %q removed.\n", name)
-	return nil
+	if !jsonOutput {
+		fmt.Fprintf(os.Stdout, "\nAgent %q removed.\n", name)
+	}
+	return []string{name}, nil
 }
 
 // listAgents lists installed agents with their system associations.
 func listAgents(targetDir string, jsonOutput bool) error {
 	// Scan each agent-capable system individually to build system lists.
-	type agentInfo struct {
-		Name        string   `json:"name"`
-		Description string   `json:"description,omitempty"`
-		Systems     []string `json:"systems"`
-	}
-
-	agentMap := make(map[string]*agentInfo) // name -> info
+	agentMap := make(map[string]*jsonAsset) // name -> info
 	var order []string
 
 	for _, sys := range system.Supporting(asset.KindAgent) {
@@ -1440,7 +1621,8 @@ func listAgents(targetDir string, jsonOutput bool) error {
 		for _, a := range installed {
 			info, ok := agentMap[a.Name]
 			if !ok {
-				info = &agentInfo{
+				info = &jsonAsset{
+					Kind:        asset.KindAgent,
 					Name:        a.Name,
 					Description: a.Description,
 				}
@@ -1461,18 +1643,13 @@ func listAgents(targetDir string, jsonOutput bool) error {
 	}
 
 	// Build sorted list.
-	agents := make([]agentInfo, 0, len(order))
+	agents := make([]jsonAsset, 0, len(order))
 	for _, name := range order {
 		agents = append(agents, *agentMap[name])
 	}
 
 	if jsonOutput {
-		data, err := json.MarshalIndent(agents, "", "  ")
-		if err != nil {
-			return fmt.Errorf("marshaling JSON: %w", err)
-		}
-		fmt.Fprintln(os.Stdout, string(data))
-		return nil
+		return writeJSON(agents)
 	}
 
 	for _, a := range agents {
@@ -1487,7 +1664,7 @@ func syncAgents(
 	cfg *core.Config,
 	targetDir string,
 	targetSystems []system.System,
-	dryRun, force bool,
+	dryRun, force, quiet bool,
 ) (*assetSyncResult, error) {
 	res := &assetSyncResult{}
 
@@ -1527,7 +1704,7 @@ func syncAgents(
 			}
 			if exists {
 				res.skipped++
-				if dryRun {
+				if dryRun && !quiet {
 					fmt.Fprintf(os.Stdout, "skip: %s (already installed)\n", agent.Name)
 				}
 				continue
@@ -1535,7 +1712,9 @@ func syncAgents(
 		}
 
 		if dryRun {
-			fmt.Fprintf(os.Stdout, "install: %s (commit %s)\n", agent.Name, core.TruncateCommit(agent.Commit))
+			if !quiet {
+				fmt.Fprintf(os.Stdout, "install: %s (commit %s)\n", agent.Name, core.TruncateCommit(agent.Commit))
+			}
 			res.installed++
 			continue
 		}
@@ -1570,7 +1749,9 @@ func syncAgents(
 			continue
 		}
 
-		fmt.Fprintf(os.Stdout, "Installed: %s\n", agent.Name)
+		if !quiet {
+			fmt.Fprintf(os.Stdout, "Installed: %s\n", agent.Name)
+		}
 		res.installed++
 	}
 

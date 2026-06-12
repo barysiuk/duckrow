@@ -5,6 +5,9 @@
 exec duckrow registry list
 stdout 'No registries configured'
 
+exec duckrow registry list --json
+stdout '\[\]'
+
 # Phase 2: Create a local git repo as a registry
 setup-git-repo my-registry my-org skill-a skill-b
 
@@ -20,6 +23,10 @@ stdout 'Registries \(1\)'
 stdout 'my-org'
 stdout '2 skills'
 
+exec duckrow registry list --json
+stdout '"name": "my-org"'
+stdout '"skills": 2'
+
 # Phase 5: List with verbose flag shows skills
 exec duckrow registry list --verbose
 stdout 'skill-a'
@@ -29,6 +36,10 @@ stdout 'skill-b'
 exec duckrow registry refresh my-org
 stdout 'Refreshed: my-org'
 stdout '2 skills'
+
+exec duckrow registry refresh my-org --json
+stdout '"action": "registry.refresh"'
+stdout '"status": "refreshed"'
 
 # Phase 7: Create and add a second registry
 setup-git-repo other-registry other-org tool-x

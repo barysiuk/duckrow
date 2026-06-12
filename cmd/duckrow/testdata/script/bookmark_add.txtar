@@ -10,6 +10,11 @@ mkdir myproject
 exec duckrow bookmark add myproject
 stdout 'Bookmarked'
 
+# JSON output for bookmark list uses an array of folder objects
+exec duckrow bookmark list --json
+stdout '"path":'
+stdout 'myproject'
+
 # Adding the same folder again should fail
 ! exec duckrow bookmark add myproject
 stderr 'already tracked'

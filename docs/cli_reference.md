@@ -2,6 +2,9 @@
 
 Complete reference for all duckrow CLI commands.
 
+For machine-readable output, see [JSON Output Reference](json_reference.md).
+User-facing non-interactive commands support `--json` unless noted otherwise.
+
 ## Root
 
 ```bash
@@ -14,9 +17,14 @@ Running without arguments or subcommands opens the terminal UI. See [docs/tui.md
 
 ```bash
 duckrow version
+duckrow version --json
 ```
 
 Prints version, commit hash, and build date.
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 ## Bookmarks
 
@@ -30,11 +38,18 @@ duckrow bookmark add
 
 # Add a specific folder
 duckrow bookmark add /path/to/project
+
+# Output as JSON
+duckrow bookmark add /path/to/project --json
 ```
 
 | Argument | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `path` | No | Current directory | Folder path to bookmark |
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 ### bookmark list
 
@@ -42,9 +57,12 @@ List all bookmarked folders.
 
 ```bash
 duckrow bookmark list
+duckrow bookmark list --json
 ```
 
-No arguments or flags.
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 ### bookmark remove
 
@@ -52,11 +70,16 @@ Remove a folder from the bookmarks. Does not delete any files on disk.
 
 ```bash
 duckrow bookmark remove /path/to/project
+duckrow bookmark remove /path/to/project --json
 ```
 
 | Argument | Required | Description |
 |----------|----------|-------------|
 | `path` | Yes | Path of the folder to remove |
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 ## Status
 
@@ -70,11 +93,18 @@ duckrow status
 
 # Specific folder
 duckrow status /path/to/project
+
+# Output as JSON
+duckrow status /path/to/project --json
 ```
 
 | Argument | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `path` | No | Current directory | Folder to inspect |
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 ## Skill Management
 
@@ -111,6 +141,9 @@ duckrow skill install acme/skills --systems cursor,claude-code
 
 # Disambiguate when the same skill name exists in multiple registries
 duckrow skill install go-review --registry my-org
+
+# Output as JSON
+duckrow skill install go-review --json
 ```
 
 | Argument | Required | Description |
@@ -125,6 +158,7 @@ duckrow skill install go-review --registry my-org
 | `--systems` | - | string | - | Comma-separated system names for symlinks |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
 | `--force` | - | bool | false | Overwrite existing |
+| `--json` | - | bool | false | Output as JSON |
 
 ### skill uninstall
 
@@ -139,6 +173,9 @@ duckrow skill uninstall go-review --dir /path/to/project
 
 # Remove all installed skills
 duckrow skill uninstall --all
+
+# Output as JSON
+duckrow skill uninstall go-review --json
 ```
 
 | Argument | Required | Description |
@@ -152,6 +189,7 @@ duckrow skill uninstall --all
 | `--dir` | `-d` | string | Current directory | Target directory |
 | `--all` | - | bool | false | Remove all installed skills |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
+| `--json` | - | bool | false | Output as JSON |
 
 ### skill list
 
@@ -209,6 +247,9 @@ duckrow skill update --all --dry-run
 
 # Update with system symlinks
 duckrow skill update go-review --systems cursor
+
+# Output as JSON
+duckrow skill update go-review --json
 ```
 
 Running `duckrow skill update` without arguments or `--all` returns an error with a usage hint.
@@ -225,6 +266,7 @@ Running `duckrow skill update` without arguments or `--all` returns an error wit
 | `--all` | - | bool | false | Update all skills in the lock file |
 | `--dry-run` | - | bool | false | Show what would be updated without making changes |
 | `--systems` | - | string | - | Comma-separated system names for symlinks |
+| `--json` | - | bool | false | Output as JSON |
 
 ### skill sync
 
@@ -242,6 +284,9 @@ duckrow skill sync --dry-run
 
 # Also create symlinks for non-universal systems
 duckrow skill sync --systems cursor,claude-code
+
+# Output as JSON
+duckrow skill sync --json
 ```
 
 | Flag | Short | Type | Default | Description |
@@ -250,6 +295,7 @@ duckrow skill sync --systems cursor,claude-code
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--force` | - | bool | false | Overwrite existing |
 | `--systems` | - | string | - | Comma-separated system names for skill symlinks |
+| `--json` | - | bool | false | Output as JSON |
 
 ## MCP Server Management
 
@@ -274,6 +320,9 @@ duckrow mcp install internal-db --dir /path/to/project
 
 # Overwrite an existing entry with the same name
 duckrow mcp install internal-db --force
+
+# Output as JSON
+duckrow mcp install internal-db --json
 ```
 
 | Argument | Required | Description |
@@ -287,6 +336,7 @@ duckrow mcp install internal-db --force
 | `--systems` | - | string | - | Comma-separated system names to target |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
 | `--force` | - | bool | false | Overwrite existing MCP entry with the same name |
+| `--json` | - | bool | false | Output as JSON |
 
 Output example:
 
@@ -324,6 +374,9 @@ duckrow mcp uninstall --all
 
 # Remove without touching the lock file
 duckrow mcp uninstall internal-db --no-lock
+
+# Output as JSON
+duckrow mcp uninstall internal-db --json
 ```
 
 | Argument | Required | Description |
@@ -337,6 +390,7 @@ duckrow mcp uninstall internal-db --no-lock
 | `--dir` | `-d` | string | Current directory | Target directory |
 | `--all` | - | bool | false | Remove all installed MCPs |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
+| `--json` | - | bool | false | Output as JSON |
 
 ### mcp list
 
@@ -374,6 +428,9 @@ duckrow mcp sync --dry-run
 
 # Overwrite existing MCP entries
 duckrow mcp sync --force
+
+# Output as JSON
+duckrow mcp sync --json
 ```
 
 | Flag | Short | Type | Default | Description |
@@ -382,6 +439,7 @@ duckrow mcp sync --force
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--force` | - | bool | false | Overwrite existing MCP entries in system config files |
 | `--systems` | - | string | - | Comma-separated system names to target |
+| `--json` | - | bool | false | Output as JSON |
 
 ## Agent Management
 
@@ -409,6 +467,9 @@ duckrow agent install acme/agents --dir /path/to/project
 
 # Install for specific systems only
 duckrow agent install acme/agents --systems claude-code,opencode
+
+# Output as JSON
+duckrow agent install deploy-specialist --json
 ```
 
 | Argument | Required | Description |
@@ -422,6 +483,7 @@ duckrow agent install acme/agents --systems claude-code,opencode
 | `--systems` | - | string | - | Comma-separated system names to target |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
 | `--force` | - | bool | false | Overwrite existing |
+| `--json` | - | bool | false | Output as JSON |
 
 ### agent uninstall
 
@@ -436,6 +498,9 @@ duckrow agent uninstall deploy-specialist --dir /path/to/project
 
 # Remove all installed agents
 duckrow agent uninstall --all
+
+# Output as JSON
+duckrow agent uninstall deploy-specialist --json
 ```
 
 | Argument | Required | Description |
@@ -449,6 +514,7 @@ duckrow agent uninstall --all
 | `--dir` | `-d` | string | Current directory | Target directory |
 | `--all` | - | bool | false | Remove all installed agents |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
+| `--json` | - | bool | false | Output as JSON |
 
 ### agent list
 
@@ -506,6 +572,9 @@ duckrow agent update --all --dry-run
 
 # Update for specific systems
 duckrow agent update deploy-specialist --systems claude-code
+
+# Output as JSON
+duckrow agent update deploy-specialist --json
 ```
 
 Running `duckrow agent update` without arguments or `--all` returns an error with a usage hint.
@@ -522,6 +591,7 @@ Running `duckrow agent update` without arguments or `--all` returns an error wit
 | `--all` | - | bool | false | Update all agents in the lock file |
 | `--dry-run` | - | bool | false | Show what would be updated without making changes |
 | `--systems` | - | string | - | Comma-separated system names to target |
+| `--json` | - | bool | false | Output as JSON |
 
 ### agent sync
 
@@ -539,6 +609,9 @@ duckrow agent sync --dry-run
 
 # Target specific systems
 duckrow agent sync --systems claude-code,opencode
+
+# Output as JSON
+duckrow agent sync --json
 ```
 
 | Flag | Short | Type | Default | Description |
@@ -547,6 +620,7 @@ duckrow agent sync --systems claude-code,opencode
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--force` | - | bool | false | Overwrite existing |
 | `--systems` | - | string | - | Comma-separated system names to target |
+| `--json` | - | bool | false | Output as JSON |
 
 ## Top-Level Sync
 
@@ -571,6 +645,9 @@ duckrow sync --systems cursor,claude-code
 
 # Overwrite existing MCP entries in system config files
 duckrow sync --force
+
+# Output as JSON
+duckrow sync --json
 ```
 
 | Flag | Short | Type | Default | Description |
@@ -579,6 +656,7 @@ duckrow sync --force
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--systems` | - | string | - | Comma-separated system names for skill symlinks |
 | `--force` | - | bool | false | Overwrite existing MCP entries in system config files |
+| `--json` | - | bool | false | Output as JSON |
 
 To force reinstall of a specific skill, delete its directory and rerun `duckrow sync`.
 
@@ -591,11 +669,16 @@ Add a private skill registry by cloning its git repository.
 ```bash
 duckrow registry add https://github.com/acme/skill-registry.git
 duckrow registry add git@github.com:acme/skill-registry.git
+duckrow registry add https://github.com/acme/skill-registry.git --json
 ```
 
 | Argument | Required | Description |
 |----------|----------|-------------|
 | `repo-url` | Yes | Git repository URL for the registry |
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 The repository must contain a `duckrow.json` manifest at its root.
 
@@ -609,11 +692,15 @@ duckrow registry list
 
 # Include skill details
 duckrow registry list --verbose
+
+# Output as JSON
+duckrow registry list --json
 ```
 
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--verbose` | `-v` | bool | false | Show skills and MCPs in each registry |
+| `--json` | - | bool | false | Output as JSON |
 
 ### registry refresh
 
@@ -626,11 +713,16 @@ duckrow registry refresh
 # Refresh a specific registry (by name or repo URL)
 duckrow registry refresh my-org
 duckrow registry refresh https://github.com/acme/skill-registry.git
+duckrow registry refresh my-org --json
 ```
 
 | Argument | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `name-or-repo` | No | All registries | Registry name or repo URL |
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 ### registry remove
 
@@ -639,11 +731,16 @@ Remove a registry from config and delete its local clone.
 ```bash
 duckrow registry remove my-org
 duckrow registry remove https://github.com/acme/skill-registry.git
+duckrow registry remove my-org --json
 ```
 
 | Argument | Required | Description |
 |----------|----------|-------------|
 | `name-or-repo` | Yes | Registry name or repo URL |
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--json` | - | bool | false | Output as JSON |
 
 ## Environment Variables
 
@@ -676,16 +773,22 @@ The project `.env.duckrow` is automatically added to `.gitignore` by the TUI dur
 ```
 duckrow                              Launch interactive TUI
   version                            Print version information
+    --json                             Output as JSON
   bookmark                           Manage bookmarks
     add [path]                         Bookmark a folder
+      --json                             Output as JSON
     list                               List all bookmarks
+      --json                             Output as JSON
     remove <path>                      Remove a bookmark
+      --json                             Output as JSON
   status [path]                      Show installed skills, agents, and MCPs for a folder
+    --json                             Output as JSON
   sync                               Install skills, agents, and MCPs from lock file
     --dir, -d <path>                   Target directory
     --dry-run                          Preview without changes
     --force                            Overwrite existing MCP entries
     --systems <names>                  System names for skill symlinks
+    --json                             Output as JSON
   skill                              Manage skills
     install <source-or-name>           Install skill(s)
       --dir, -d <path>                   Target directory
@@ -694,10 +797,12 @@ duckrow                              Launch interactive TUI
       --systems <names>                  System names for symlinks
       --no-lock                          Skip writing to lock file
       --force                            Overwrite existing
+      --json                             Output as JSON
     uninstall [name]                   Remove an installed skill
       --dir, -d <path>                   Target directory
       --all                              Remove all skills
       --no-lock                          Skip writing to lock file
+      --json                             Output as JSON
     list                               List installed skills
       --dir, -d <path>                   Target directory
       --json                             Output as JSON
@@ -706,6 +811,7 @@ duckrow                              Launch interactive TUI
       --dry-run                          Preview without changes
       --force                            Overwrite existing
       --systems <names>                  System names for symlinks
+      --json                             Output as JSON
     outdated                           Show skills with available updates
       --dir, -d <path>                   Target directory
       --json                             Output as JSON
@@ -714,6 +820,7 @@ duckrow                              Launch interactive TUI
       --all                              Update all skills
       --dry-run                          Preview without changes
       --systems <names>                  System names for symlinks
+      --json                             Output as JSON
   mcp                                Manage MCP server configurations
     install <name>                     Install an MCP config from a registry
       --dir, -d <path>                   Target directory
@@ -721,10 +828,12 @@ duckrow                              Launch interactive TUI
       --systems <names>                  System names to target
       --no-lock                          Skip writing to lock file
       --force                            Overwrite existing entry
+      --json                             Output as JSON
     uninstall [name]                   Remove an installed MCP config
       --dir, -d <path>                   Target directory
       --all                              Remove all MCPs
       --no-lock                          Skip writing to lock file
+      --json                             Output as JSON
     list                               List installed MCP configs
       --dir, -d <path>                   Target directory
       --json                             Output as JSON
@@ -733,6 +842,7 @@ duckrow                              Launch interactive TUI
       --dry-run                          Preview without changes
       --force                            Overwrite existing entries
       --systems <names>                  System names to target
+      --json                             Output as JSON
   agent                              Manage agents
     install <source-or-name>           Install agent(s)
       --dir, -d <path>                   Target directory
@@ -740,10 +850,12 @@ duckrow                              Launch interactive TUI
       --systems <names>                  System names to target
       --no-lock                          Skip writing to lock file
       --force                            Overwrite existing
+      --json                             Output as JSON
     uninstall [name]                   Remove an installed agent
       --dir, -d <path>                   Target directory
       --all                              Remove all agents
       --no-lock                          Skip writing to lock file
+      --json                             Output as JSON
     list                               List installed agents
       --dir, -d <path>                   Target directory
       --json                             Output as JSON
@@ -752,6 +864,7 @@ duckrow                              Launch interactive TUI
       --dry-run                          Preview without changes
       --force                            Overwrite existing
       --systems <names>                  System names to target
+      --json                             Output as JSON
     outdated                           Show agents with available updates
       --dir, -d <path>                   Target directory
       --json                             Output as JSON
@@ -760,11 +873,16 @@ duckrow                              Launch interactive TUI
       --all                              Update all agents
       --dry-run                          Preview without changes
       --systems <names>                  System names to target
+      --json                             Output as JSON
   env --mcp <name> -- <cmd> [args]   Runtime env injector (internal use)
   registry                           Manage skill registries
     add <repo-url>                     Add a registry
+      --json                             Output as JSON
     list                               List registries
       --verbose, -v                      Show skill, MCP, and agent details
+      --json                             Output as JSON
     refresh [name-or-repo]             Refresh registry data
+      --json                             Output as JSON
     remove <name-or-repo>              Remove a registry
+      --json                             Output as JSON
 ```

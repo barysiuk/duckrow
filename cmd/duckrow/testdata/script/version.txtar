@@ -2,3 +2,8 @@
 exec duckrow version
 stdout 'duckrow dev'
 ! stderr .
+
+exec duckrow version --json
+stdout '"ok": true'
+stdout '"action": "version"'
+stdout '"version": "dev"'
