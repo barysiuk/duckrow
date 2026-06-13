@@ -14,20 +14,23 @@ type OpenCode struct {
 // NewOpenCode creates a configured OpenCode system.
 func NewOpenCode() *OpenCode {
 	return &OpenCode{BaseSystem{
-		name:             "opencode",
-		displayName:      "OpenCode",
-		universal:        true,
-		skillsDir:        ".agents/skills",
-		altSkillsDirs:    []string{".opencode/skills"},
-		agentsDir:        ".opencode/agents",
-		globalSkillsDir:  "$XDG_CONFIG/opencode/skills",
-		detectPaths:      []string{"$XDG_CONFIG/opencode"},
-		configSignals:    []string{"opencode.json", "opencode.jsonc"},
-		supportedKinds:   []asset.Kind{asset.KindSkill, asset.KindMCP, asset.KindAgent},
-		mcpConfigPath:    "opencode.json",
-		mcpConfigPathAlt: "opencode.jsonc",
-		mcpConfigKey:     "mcp",
-		mcpConfigFormat:  "jsonc",
+		name:                   "opencode",
+		displayName:            "OpenCode",
+		universal:              true,
+		skillsDir:              ".agents/skills",
+		altSkillsDirs:          []string{".opencode/skills"},
+		agentsDir:              ".opencode/agents",
+		globalSkillsDir:        "$XDG_CONFIG/opencode/skills",
+		globalAgentsDir:        "$XDG_CONFIG/opencode/agents",
+		detectPaths:            []string{"$XDG_CONFIG/opencode"},
+		configSignals:          []string{"opencode.json", "opencode.jsonc"},
+		supportedKinds:         []asset.Kind{asset.KindSkill, asset.KindMCP, asset.KindAgent},
+		mcpConfigPath:          "opencode.json",
+		mcpConfigPathAlt:       "opencode.jsonc",
+		globalMCPConfigPath:    "$XDG_CONFIG/opencode/opencode.json",
+		globalMCPConfigPathAlt: "$XDG_CONFIG/opencode/opencode.jsonc",
+		mcpConfigKey:           "mcp",
+		mcpConfigFormat:        "jsonc",
 	}}
 }
 
@@ -45,7 +48,7 @@ func (o *OpenCode) installMCPOpenCode(a asset.Asset, projectDir string, opts Ins
 		return nil
 	}
 
-	configPath := o.resolveMCPConfigPath(projectDir)
+	configPath := o.resolveMCPConfigPath(projectDir, opts.Global)
 
 	content, err := readConfigFile(configPath)
 	if err != nil {
@@ -69,6 +72,9 @@ func (o *OpenCode) installMCPOpenCode(a asset.Asset, projectDir string, opts Ins
 	if meta.IsStdio() {
 		// OpenCode: { "type": "local", "command": ["duckrow", "env", "--mcp", ...] }
 		wrapperArgs := []string{"env", "--mcp", a.Name, "--"}
+		if opts.Global {
+			wrapperArgs = []string{"env", "--global", "--mcp", a.Name, "--"}
+		}
 		wrapperArgs = append(wrapperArgs, meta.Command)
 		wrapperArgs = append(wrapperArgs, meta.Args...)
 		cmdArray := append([]string{"duckrow"}, wrapperArgs...)

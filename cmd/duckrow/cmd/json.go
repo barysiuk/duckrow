@@ -17,6 +17,7 @@ type jsonResult struct {
 	Action      string              `json:"action,omitempty"`
 	Kind        asset.Kind          `json:"kind,omitempty"`
 	TargetDir   string              `json:"targetDir,omitempty"`
+	Global      bool                `json:"global,omitempty"`
 	DryRun      bool                `json:"dryRun,omitempty"`
 	LockUpdated bool                `json:"lockUpdated,omitempty"`
 	Counts      *jsonCounts         `json:"counts,omitempty"`
@@ -150,6 +151,7 @@ func lockedAssetJSON(a asset.LockedAsset) jsonAsset {
 	if v, ok := a.Data["configHash"].(string); ok {
 		j.ConfigHash = v
 	}
+	j.Systems = lockedSystems(a)
 	j.RequiredEnv = lockedRequiredEnv(a)
 	return j
 }
@@ -200,6 +202,33 @@ func uninstallResultJSON(kind asset.Kind, targetDir string, lockUpdated bool, na
 		Counts:      &jsonCounts{Removed: len(names)},
 		Assets:      assets,
 	}
+}
+
+func uninstallResultJSONScoped(kind asset.Kind, targetDir string, global bool, lockUpdated bool, names []string) jsonResult {
+	result := uninstallResultJSON(kind, targetDir, lockUpdated, names)
+	result.Global = global
+	return result
+}
+
+func lockedSystems(locked asset.LockedAsset) []string {
+	if locked.Data == nil {
+		return nil
+	}
+	if systems, ok := locked.Data["systems"]; ok {
+		switch v := systems.(type) {
+		case []string:
+			return v
+		case []interface{}:
+			result := make([]string, 0, len(v))
+			for _, item := range v {
+				if s, ok := item.(string); ok {
+					result = append(result, s)
+				}
+			}
+			return result
+		}
+	}
+	return nil
 }
 
 func updateInfoJSON(updates []core.UpdateInfo) []jsonUpdateInfo {

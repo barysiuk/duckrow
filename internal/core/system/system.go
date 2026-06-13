@@ -51,7 +51,8 @@ type System interface {
 
 // InstallOptions for system-level installation.
 type InstallOptions struct {
-	Force bool
+	Force  bool
+	Global bool
 }
 
 // --- Registry ---

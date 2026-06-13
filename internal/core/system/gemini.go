@@ -16,6 +16,7 @@ func NewGeminiCLI() *GeminiCLI {
 		skillsDir:       ".agents/skills",
 		agentsDir:       ".gemini/agents",
 		globalSkillsDir: "~/.gemini/skills",
+		globalAgentsDir: "~/.gemini/agents",
 		detectPaths:     []string{"~/.gemini"},
 		configSignals:   []string{"GEMINI.md"},
 		supportedKinds:  []asset.Kind{asset.KindSkill, asset.KindAgent},

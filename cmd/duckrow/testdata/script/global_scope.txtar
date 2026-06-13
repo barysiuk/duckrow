@@ -1,0 +1,118 @@
+# Test global scope for MCPs, skills, and agents.
+
+mkdir skill-source
+cp skill-md skill-source/SKILL.md
+exec git -C skill-source init
+exec git -C skill-source checkout -b main
+exec git -C skill-source add .
+exec git -C skill-source -c user.name=Test -c user.email=test@test.com commit -m initial
+setup-config-override test-owner/global-skill skill-source
+
+setup-mcp-registry mcp-registry global-mcps nexus:echo:NEXUS_TOKEN
+exec duckrow registry add mcp-registry
+stdout 'Added registry: global-mcps'
+
+setup-agent-registry agent-registry global-agents global-agent:Global_agent:SELF
+exec duckrow registry add agent-registry
+stdout 'Added registry: global-agents'
+setup-registry-config global-agents/global-agent agent-registry
+
+# --global and --dir are mutually exclusive.
+! exec duckrow mcp install nexus --global --dir project
+stderr 'mutually exclusive'
+
+# Global install without detectable systems fails instead of falling back to all systems.
+! exec duckrow mcp install nexus --global
+stderr 'no compatible systems detected'
+
+# Unset env-backed paths are not considered safe global targets.
+! exec duckrow skill install https://github.com/test-owner/global-skill --global --systems codex
+stderr 'global skill'
+
+# Explicit global MCP install writes user-level config and global state only.
+exec duckrow mcp install nexus --global --systems opencode --json
+stdout '"global": true'
+exists .duckrow/global.lock.json
+! exists duckrow.lock.json
+exists .config/opencode/opencode.json
+file-contains .config/opencode/opencode.json 'nexus'
+file-contains .config/opencode/opencode.json '--global'
+file-contains .duckrow/global.lock.json '"systems"'
+file-contains .duckrow/global.lock.json 'opencode'
+
+exec duckrow mcp list --global --json
+stdout '"name": "nexus"'
+stdout '"systems"'
+stdout '"opencode"'
+
+# Sync restores missing global MCP config from global state.
+rm .config/opencode/opencode.json
+exec duckrow mcp sync --global --force --json
+stdout '"global": true'
+exists .config/opencode/opencode.json
+file-contains .config/opencode/opencode.json 'nexus'
+
+# Global skills use system global skill dirs and global state.
+exec duckrow skill install https://github.com/test-owner/global-skill --global --systems opencode,claude-code --json
+stdout '"global": true'
+exists .config/opencode/skills/global-review/SKILL.md
+exists .claude/skills/global-review/SKILL.md
+file-contains .duckrow/global.lock.json 'global-review'
+exec duckrow skill list --global --json
+stdout '"name": "global-review"'
+
+# Existing global skills are not overwritten without --force.
+! exec duckrow skill install https://github.com/test-owner/global-skill --global --systems opencode
+stderr 'already exists'
+
+# Global sync restores only the missing system without requiring --force.
+rm .claude/skills/global-review/SKILL.md
+exec duckrow skill sync --global --json
+stdout '"global": true'
+exists .claude/skills/global-review/SKILL.md
+
+# Global agents use system global agent dirs and global state.
+exec duckrow agent install global-agent --global --systems opencode,claude-code --json
+stdout '"global": true'
+exists .config/opencode/agents/global-agent.md
+exists .claude/agents/global-agent.md
+file-contains .duckrow/global.lock.json 'global-agent'
+exec duckrow agent list --global --json
+stdout '"name": "global-agent"'
+
+rm .claude/agents/global-agent.md
+exec duckrow agent sync --global --json
+stdout '"global": true'
+exists .claude/agents/global-agent.md
+
+# Top-level sync supports global scope.
+rm .config/opencode/skills/global-review/SKILL.md
+rm .config/opencode/agents/global-agent.md
+rm .config/opencode/opencode.json
+exec duckrow sync --global --force --json
+stdout '"global": true'
+exists .config/opencode/skills/global-review/SKILL.md
+exists .config/opencode/agents/global-agent.md
+exists .config/opencode/opencode.json
+
+# Global uninstall removes configs/files and updates global state.
+exec duckrow mcp uninstall nexus --global --json
+stdout '"global": true'
+! file-contains .config/opencode/opencode.json 'nexus'
+! file-contains .duckrow/global.lock.json '"name": "nexus"'
+
+exec duckrow skill uninstall global-review --global --json
+stdout '"global": true'
+! exists .config/opencode/skills/global-review/SKILL.md
+
+exec duckrow agent uninstall global-agent --global --json
+stdout '"global": true'
+! exists .config/opencode/agents/global-agent.md
+
+-- skill-md --
+---
+name: global-review
+description: Global review skill
+---
+
+Use this skill globally.

@@ -6,6 +6,8 @@ How duckrow tracks installed skills, agents, and MCP configurations, and enables
 
 When you install a skill or agent, duckrow records the exact git commit that was installed in a lock file called `duckrow.lock.json`. When you install an MCP server config, duckrow records the MCP name, registry source, and a hash of the config. This file lives at the project root and should be committed to version control.
 
+Global installs use the same lock schema in `~/.duckrow/global.lock.json`. That file is user-local state for machine-level installs and should not be committed to a project repository. See [Local and Global Scopes](scopes.md) for scope behavior.
+
 The lock file enables three things:
 
 1. **Reproducible installs** — team members cloning a repo run `duckrow sync` to get identical skills, agents, and MCP configs

@@ -35,6 +35,7 @@ type OrchestratorInstallOptions struct {
 	NameFilter      string // install only this specific asset
 	Commit          string // pin to a specific commit (for sync)
 	Force           bool
+	Global          bool
 }
 
 // InstallFromSource is the main install entry point.
@@ -98,7 +99,7 @@ func (o *Orchestrator) InstallFromSource(
 	var results []OrchestratorInstallResult
 	for _, a := range discovered {
 		// For file-based assets (skills), copy to canonical location first.
-		if kind == asset.KindSkill {
+		if kind == asset.KindSkill && !opts.Global {
 			if err := copyToCanonical(a, opts.TargetDir); err != nil {
 				return nil, fmt.Errorf("copying %q to canonical location: %w", a.Name, err)
 			}
@@ -107,7 +108,8 @@ func (o *Orchestrator) InstallFromSource(
 		var installedFor []string
 		for _, sys := range compatible {
 			if err := sys.Install(a, opts.TargetDir, system.InstallOptions{
-				Force: opts.Force,
+				Force:  opts.Force,
+				Global: opts.Global,
 			}); err != nil {
 				return nil, fmt.Errorf("installing %q for %s: %w",
 					a.Name, sys.DisplayName(), err)

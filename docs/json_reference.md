@@ -70,6 +70,7 @@ Result object:
   "action": "install",
   "kind": "skill",
   "targetDir": "/path/to/project",
+  "global": false,
   "lockUpdated": true,
   "counts": {
     "installed": 1,
@@ -88,6 +89,7 @@ Result fields:
 | `action` | string | Operation name, such as `install`, `uninstall`, `sync`, `update`, or `registry.add`. |
 | `kind` | string | Asset kind when the operation targets one kind. |
 | `targetDir` | string | Target project directory when applicable. |
+| `global` | boolean | Present and true when a command used global scope. |
 | `dryRun` | boolean | Present and true for dry-run operations. |
 | `lockUpdated` | boolean | Whether the command updated `duckrow.lock.json`. |
 | `counts` | object | Summary counts for mutating operations. |

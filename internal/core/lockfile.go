@@ -15,6 +15,7 @@ import (
 
 const (
 	lockFileName       = "duckrow.lock.json"
+	globalLockFileName = "global.lock.json"
 	currentLockVersion = 3
 )
 
@@ -38,6 +39,11 @@ func LockFilePath(dir string) string {
 	return filepath.Join(dir, lockFileName)
 }
 
+// GlobalLockFilePath returns the path to Duckrow's machine-level state file.
+func GlobalLockFilePath(configDir string) string {
+	return filepath.Join(configDir, globalLockFileName)
+}
+
 // populateLegacyFields rebuilds the Skills and MCPs computed fields from Assets.
 // Called by ReadLockFile after parsing or migrating.
 func (lf *LockFile) populateLegacyFields() {
@@ -49,7 +55,15 @@ func (lf *LockFile) populateLegacyFields() {
 // Returns nil, nil if the file does not exist.
 // Handles v1/v2 formats by migrating them to v3 in memory.
 func ReadLockFile(dir string) (*LockFile, error) {
-	path := LockFilePath(dir)
+	return readLockFilePath(LockFilePath(dir))
+}
+
+// ReadGlobalLockFile reads the global state lock from ~/.duckrow/.
+func ReadGlobalLockFile(configDir string) (*LockFile, error) {
+	return readLockFilePath(GlobalLockFilePath(configDir))
+}
+
+func readLockFilePath(path string) (*LockFile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -141,6 +155,15 @@ func migrateLegacyLockFile(legacy *legacyLockFile) *LockFile {
 // WriteLockFile writes the lock file to the given directory atomically.
 // Assets are sorted by (kind, name) for deterministic output.
 func WriteLockFile(dir string, lf *LockFile) error {
+	return writeLockFilePath(LockFilePath(dir), lf)
+}
+
+// WriteGlobalLockFile writes the global state lock atomically.
+func WriteGlobalLockFile(configDir string, lf *LockFile) error {
+	return writeLockFilePath(GlobalLockFilePath(configDir), lf)
+}
+
+func writeLockFilePath(path string, lf *LockFile) error {
 	lf.LockVersion = currentLockVersion
 
 	// Ensure Assets is never nil to serialize as [] instead of null.
@@ -163,7 +186,9 @@ func WriteLockFile(dir string, lf *LockFile) error {
 	// Ensure trailing newline.
 	data = append(data, '\n')
 
-	path := LockFilePath(dir)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("creating lock file directory: %w", err)
+	}
 
 	// Atomic write: write to temp file, then rename.
 	tmpPath := path + ".tmp"
@@ -205,6 +230,31 @@ func AddOrUpdateAsset(dir string, entry asset.LockedAsset) error {
 	return WriteLockFile(dir, lf)
 }
 
+// AddOrUpdateGlobalAsset upserts a locked asset in global state.
+func AddOrUpdateGlobalAsset(configDir string, entry asset.LockedAsset) error {
+	lf, err := ReadGlobalLockFile(configDir)
+	if err != nil {
+		return err
+	}
+	if lf == nil {
+		lf = &LockFile{LockVersion: currentLockVersion}
+	}
+
+	found := false
+	for i, a := range lf.Assets {
+		if a.Kind == entry.Kind && a.Name == entry.Name {
+			lf.Assets[i] = entry
+			found = true
+			break
+		}
+	}
+	if !found {
+		lf.Assets = append(lf.Assets, entry)
+	}
+
+	return WriteGlobalLockFile(configDir, lf)
+}
+
 // RemoveAssetEntry removes a locked asset by (kind, name).
 // No-op if the lock file does not exist or the asset is not found.
 func RemoveAssetEntry(dir string, kind asset.Kind, name string) error {
@@ -225,6 +275,27 @@ func RemoveAssetEntry(dir string, kind asset.Kind, name string) error {
 	lf.Assets = filtered
 
 	return WriteLockFile(dir, lf)
+}
+
+// RemoveGlobalAssetEntry removes a locked asset from global state.
+func RemoveGlobalAssetEntry(configDir string, kind asset.Kind, name string) error {
+	lf, err := ReadGlobalLockFile(configDir)
+	if err != nil {
+		return err
+	}
+	if lf == nil {
+		return nil
+	}
+
+	filtered := lf.Assets[:0]
+	for _, a := range lf.Assets {
+		if a.Kind != kind || a.Name != name {
+			filtered = append(filtered, a)
+		}
+	}
+	lf.Assets = filtered
+
+	return WriteGlobalLockFile(configDir, lf)
 }
 
 // FindLockedAsset returns the locked entry for a (kind, name) pair, or nil.

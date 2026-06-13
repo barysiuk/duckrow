@@ -53,6 +53,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 		},
 	}
 	installCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
+	installCmd.Flags().Bool("global", false, "Target user/global system locations")
 	installCmd.Flags().StringP("registry", "r", "", "Limit to a specific registry")
 	addSystemsFlag(installCmd)
 	installCmd.Flags().Bool("no-lock", false, "Skip lock file update")
@@ -74,6 +75,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 		},
 	}
 	uninstallCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
+	uninstallCmd.Flags().Bool("global", false, "Target user/global system locations")
 	uninstallCmd.Flags().Bool("no-lock", false, "Remove without updating the lock file")
 	uninstallCmd.Flags().Bool("all", false, fmt.Sprintf("Remove all installed %ss", lower))
 	addJSONFlag(uninstallCmd)
@@ -89,6 +91,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 		},
 	}
 	listCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
+	listCmd.Flags().Bool("global", false, "List user/global installations")
 	addJSONFlag(listCmd)
 	parent.AddCommand(listCmd)
 
@@ -102,6 +105,7 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 		},
 	}
 	syncCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
+	syncCmd.Flags().Bool("global", false, "Sync user/global installations")
 	syncCmd.Flags().Bool("dry-run", false, "Show what would be done without making changes")
 	syncCmd.Flags().Bool("force", false, "Overwrite existing entries")
 	addJSONFlag(syncCmd)
@@ -146,6 +150,11 @@ func buildAssetCommand(kind asset.Kind, handler asset.Handler) *cobra.Command {
 // ---------------------------------------------------------------------------
 
 func runAssetInstall(cmd *cobra.Command, args []string, kind asset.Kind) error {
+	if err := validateScopeFlags(cmd); err != nil {
+		return err
+	}
+	global := isGlobalScope(cmd)
+
 	d, err := newDeps()
 	if err != nil {
 		return err
@@ -181,9 +190,14 @@ func runAssetInstall(cmd *cobra.Command, args []string, kind asset.Kind) error {
 		return err
 	}
 
-	// Resolve additional systems: for skills, add universal systems to any
-	// explicitly requested non-universal systems. MCP defaults to detected.
-	if targetSystems != nil && kind == asset.KindSkill {
+	if global {
+		targetSystems, err = resolveGlobalTargetSystems(kind, targetSystems)
+		if err != nil {
+			return err
+		}
+	} else if targetSystems != nil && kind == asset.KindSkill {
+		// Resolve additional systems: for skills, add universal systems to any
+		// explicitly requested non-universal systems. MCP defaults to detected.
 		// User specified --systems: add universal systems.
 		targetSystems = append(system.Universal(), targetSystems...)
 		targetSystems = deduplicateSystems(targetSystems)
@@ -193,11 +207,11 @@ func runAssetInstall(cmd *cobra.Command, args []string, kind asset.Kind) error {
 
 	switch kind {
 	case asset.KindSkill:
-		return installSkill(cmd, orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, d)
+		return installSkill(cmd, orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, global, d)
 	case asset.KindMCP:
-		return installMCP(orch, cfg, arg, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, d)
+		return installMCP(orch, cfg, arg, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, global, d)
 	case asset.KindAgent:
-		return installAgent(orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, d)
+		return installAgent(orch, cfg, arg, isURL, registryFilter, targetDir, targetSystems, noLock, force, jsonOutput, global, d)
 	default:
 		return fmt.Errorf("install not implemented for kind %q", kind)
 	}
@@ -215,6 +229,7 @@ func installSkill(
 	targetSystems []system.System,
 	noLock, force bool,
 	jsonOutput bool,
+	global bool,
 	d *deps,
 ) error {
 	internal, _ := cmd.Flags().GetBool("internal")
@@ -255,6 +270,7 @@ func installSkill(
 		NameFilter:      skillFilter,
 		Commit:          registryCommit,
 		Force:           force,
+		Global:          global,
 	})
 	if err != nil {
 		return err
@@ -263,7 +279,11 @@ func installSkill(
 	// Read existing lock for source-change warnings.
 	var existingLock *core.LockFile
 	if !noLock {
-		existingLock, _ = core.ReadLockFile(targetDir)
+		if global {
+			existingLock, _ = core.ReadGlobalLockFile(d.config.ConfigDir())
+		} else {
+			existingLock, _ = core.ReadLockFile(targetDir)
+		}
 	}
 
 	jsonAssets := make([]jsonAsset, 0, len(results))
@@ -302,7 +322,16 @@ func installSkill(
 				Commit: r.Commit,
 				Ref:    r.Ref,
 			}
-			if lockErr := core.AddOrUpdateAsset(targetDir, entry); lockErr != nil {
+			if global {
+				entry.Data = map[string]any{"systems": r.Systems}
+			}
+			var lockErr error
+			if global {
+				lockErr = core.AddOrUpdateGlobalAsset(d.config.ConfigDir(), entry)
+			} else {
+				lockErr = core.AddOrUpdateAsset(targetDir, entry)
+			}
+			if lockErr != nil {
 				fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 			} else {
 				lockUpdated = true
@@ -318,6 +347,7 @@ func installSkill(
 			Action:      "install",
 			Kind:        asset.KindSkill,
 			TargetDir:   targetDir,
+			Global:      global,
 			LockUpdated: lockUpdated,
 			Counts:      &jsonCounts{Installed: len(results)},
 			Assets:      jsonAssets,
@@ -336,6 +366,7 @@ func installMCP(
 	targetSystems []system.System,
 	noLock, force bool,
 	jsonOutput bool,
+	global bool,
 	d *deps,
 ) error {
 	rm := core.NewRegistryManager(d.config.RegistriesDir())
@@ -345,7 +376,9 @@ func installMCP(
 	}
 
 	// Resolve target systems for MCP.
-	if targetSystems == nil {
+	if global {
+		// Already resolved before dispatch.
+	} else if targetSystems == nil {
 		// Default: all MCP-capable systems detected in the folder.
 		detected := system.DetectInFolder(targetDir)
 		targetSystems = filterMCPCapable(detected)
@@ -382,9 +415,9 @@ func installMCP(
 	}
 	var systemResults []jsonSystemResult
 	for _, sys := range targetSystems {
-		configPath := resolveMCPConfigPathFromSystem(sys, targetDir)
+		configPath := resolveMCPConfigPathFromSystem(sys, targetDir, global)
 
-		err := sys.Install(a, targetDir, system.InstallOptions{Force: force})
+		err := sys.Install(a, targetDir, system.InstallOptions{Force: force, Global: global})
 		if err != nil {
 			if strings.Contains(err.Error(), "already exists") {
 				if !jsonOutput {
@@ -408,24 +441,19 @@ func installMCP(
 	requiredEnv := core.ExtractRequiredEnv(meta.Env)
 	lockUpdated := false
 	if !noLock {
-		data := map[string]any{
-			"registry":   mcpInfo.RegistryName,
-			"configHash": core.ComputeConfigHash(meta),
+		entry := lockedMCPEntry(name, mcpInfo.RegistryName, meta, global, targetSystems)
+		var lockErr error
+		if global {
+			lockErr = core.AddOrUpdateGlobalAsset(d.config.ConfigDir(), entry)
+		} else {
+			lockErr = core.AddOrUpdateAsset(targetDir, entry)
 		}
-		if len(requiredEnv) > 0 {
-			data["requiredEnv"] = requiredEnv
-		}
-		entry := asset.LockedAsset{
-			Kind: asset.KindMCP,
-			Name: name,
-			Data: data,
-		}
-		if lockErr := core.AddOrUpdateAsset(targetDir, entry); lockErr != nil {
+		if lockErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 		} else {
 			lockUpdated = true
 			if !jsonOutput {
-				fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+				fmt.Fprintf(os.Stdout, "\nUpdated %s\n", lockFileDisplayName(global))
 			}
 		}
 
@@ -444,6 +472,7 @@ func installMCP(
 			Action:      "install",
 			Kind:        asset.KindMCP,
 			TargetDir:   targetDir,
+			Global:      global,
 			LockUpdated: lockUpdated,
 			Counts:      &jsonCounts{Installed: countSystemStatus(systemResults, "installed"), Skipped: countSystemStatus(systemResults, "skipped"), Errors: countSystemStatus(systemResults, "error")},
 			Assets:      []jsonAsset{{Kind: asset.KindMCP, Name: name, Description: a.Description, Registry: mcpInfo.RegistryName, RequiredEnv: requiredEnv}},
@@ -459,6 +488,11 @@ func installMCP(
 // ---------------------------------------------------------------------------
 
 func runAssetUninstall(cmd *cobra.Command, args []string, kind asset.Kind) error {
+	if err := validateScopeFlags(cmd); err != nil {
+		return err
+	}
+	global := isGlobalScope(cmd)
+
 	all, _ := cmd.Flags().GetBool("all")
 	jsonOutput := wantsJSON(cmd)
 
@@ -470,6 +504,10 @@ func runAssetUninstall(cmd *cobra.Command, args []string, kind asset.Kind) error
 	}
 
 	noLock, _ := cmd.Flags().GetBool("no-lock")
+	d, err := newDeps()
+	if err != nil {
+		return err
+	}
 
 	targetDir, err := resolveTargetDir(cmd)
 	if err != nil {
@@ -480,30 +518,30 @@ func runAssetUninstall(cmd *cobra.Command, args []string, kind asset.Kind) error
 
 	switch kind {
 	case asset.KindSkill:
-		removed, err := uninstallSkill(orch, targetDir, args, all, noLock, jsonOutput)
+		removed, err := uninstallSkill(orch, targetDir, args, all, noLock, jsonOutput, global, d)
 		if err != nil {
 			return err
 		}
 		if jsonOutput {
-			return writeJSON(uninstallResultJSON(kind, targetDir, !noLock && len(removed) > 0, removed))
+			return writeJSON(uninstallResultJSONScoped(kind, targetDir, global, !noLock && len(removed) > 0, removed))
 		}
 		return nil
 	case asset.KindMCP:
-		removed, err := uninstallMCP(targetDir, args, all, noLock, jsonOutput)
+		removed, err := uninstallMCP(targetDir, args, all, noLock, jsonOutput, global, d)
 		if err != nil {
 			return err
 		}
 		if jsonOutput {
-			return writeJSON(uninstallResultJSON(kind, targetDir, !noLock && len(removed) > 0, removed))
+			return writeJSON(uninstallResultJSONScoped(kind, targetDir, global, !noLock && len(removed) > 0, removed))
 		}
 		return nil
 	case asset.KindAgent:
-		removed, err := uninstallAgent(orch, targetDir, args, all, noLock, jsonOutput)
+		removed, err := uninstallAgent(orch, targetDir, args, all, noLock, jsonOutput, global, d)
 		if err != nil {
 			return err
 		}
 		if jsonOutput {
-			return writeJSON(uninstallResultJSON(kind, targetDir, !noLock && len(removed) > 0, removed))
+			return writeJSON(uninstallResultJSONScoped(kind, targetDir, global, !noLock && len(removed) > 0, removed))
 		}
 		return nil
 	default:
@@ -511,7 +549,10 @@ func runAssetUninstall(cmd *cobra.Command, args []string, kind asset.Kind) error
 	}
 }
 
-func uninstallSkill(orch *core.Orchestrator, targetDir string, args []string, all, noLock, jsonOutput bool) ([]string, error) {
+func uninstallSkill(orch *core.Orchestrator, targetDir string, args []string, all, noLock, jsonOutput bool, global bool, d *deps) ([]string, error) {
+	if global {
+		return uninstallGlobalFileAsset(asset.KindSkill, targetDir, args, all, noLock, jsonOutput, d)
+	}
 	if all {
 		// Scan to find all installed skills, then remove each.
 		allInstalled, err := orch.ScanFolder(targetDir)
@@ -567,13 +608,63 @@ func uninstallSkill(orch *core.Orchestrator, targetDir string, args []string, al
 	return []string{name}, nil
 }
 
-func uninstallMCP(targetDir string, args []string, all, noLock, jsonOutput bool) ([]string, error) {
-	lf, err := core.ReadLockFile(targetDir)
+func uninstallGlobalFileAsset(kind asset.Kind, targetDir string, args []string, all, noLock, jsonOutput bool, d *deps) ([]string, error) {
+	lf, err := readScopedLock(targetDir, true, d)
+	if err != nil {
+		return nil, fmt.Errorf("reading global lock file: %w", err)
+	}
+	if lf == nil {
+		return nil, fmt.Errorf("no %s found", lockFileDisplayName(true))
+	}
+
+	locked := core.AssetsByKind(lf, kind)
+	if !all {
+		name := args[0]
+		entry := core.FindLockedAsset(lf, kind, name)
+		if entry == nil {
+			return nil, fmt.Errorf("%s %q not found in global lock file", kind, name)
+		}
+		locked = []asset.LockedAsset{*entry}
+	}
+	if len(locked) == 0 {
+		if !jsonOutput {
+			handler, _ := asset.Get(kind)
+			fmt.Fprintf(os.Stdout, "No %ss installed.\n", strings.ToLower(handler.DisplayName()))
+		}
+		return nil, nil
+	}
+
+	removed := make([]string, 0, len(locked))
+	for _, entry := range locked {
+		systems, err := resolveGlobalSyncSystems(kind, nil, lockedSystems(entry))
+		if err != nil {
+			return nil, err
+		}
+		for _, sys := range systems {
+			if err := sys.Remove(kind, entry.Name, ""); err != nil {
+				return nil, fmt.Errorf("removing %q from %s: %w", entry.Name, sys.DisplayName(), err)
+			}
+		}
+		if !noLock {
+			if err := core.RemoveGlobalAssetEntry(d.config.ConfigDir(), kind, entry.Name); err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: failed to update global lock file: %v\n", err)
+			}
+		}
+		if !jsonOutput {
+			fmt.Fprintf(os.Stdout, "Removed: %s\n", entry.Name)
+		}
+		removed = append(removed, entry.Name)
+	}
+	return removed, nil
+}
+
+func uninstallMCP(targetDir string, args []string, all, noLock, jsonOutput bool, global bool, d *deps) ([]string, error) {
+	lf, err := readScopedLock(targetDir, global, d)
 	if err != nil {
 		return nil, fmt.Errorf("reading lock file: %w", err)
 	}
 	if lf == nil {
-		return nil, fmt.Errorf("no duckrow.lock.json found in %s", targetDir)
+		return nil, fmt.Errorf("no %s found", lockFileDisplayName(global))
 	}
 
 	if all {
@@ -587,7 +678,7 @@ func uninstallMCP(targetDir string, args []string, all, noLock, jsonOutput bool)
 
 		removed := make([]string, 0, len(lockedMCPs))
 		for _, m := range lockedMCPs {
-			if err := removeMCPFromSystems(m.Name, nil, targetDir, jsonOutput); err != nil {
+			if err := removeMCPFromSystems(m.Name, lockedSystems(m), targetDir, jsonOutput, global); err != nil {
 				return nil, err
 			}
 			if !jsonOutput {
@@ -602,7 +693,7 @@ func uninstallMCP(targetDir string, args []string, all, noLock, jsonOutput bool)
 		// Remove all MCP entries from lock file.
 		if !noLock {
 			for _, m := range lockedMCPs {
-				if lockErr := core.RemoveAssetEntry(targetDir, asset.KindMCP, m.Name); lockErr != nil {
+				if lockErr := removeScopedAssetEntry(targetDir, global, d, asset.KindMCP, m.Name); lockErr != nil {
 					fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 				}
 			}
@@ -622,16 +713,16 @@ func uninstallMCP(targetDir string, args []string, all, noLock, jsonOutput bool)
 		fmt.Fprintf(os.Stdout, "Removing MCP %q...\n\n", name)
 	}
 
-	if err := removeMCPFromSystems(name, nil, targetDir, jsonOutput); err != nil {
+	if err := removeMCPFromSystems(name, lockedSystems(*lockedMCP), targetDir, jsonOutput, global); err != nil {
 		return nil, err
 	}
 
 	if !noLock {
-		if lockErr := core.RemoveAssetEntry(targetDir, asset.KindMCP, name); lockErr != nil {
+		if lockErr := removeScopedAssetEntry(targetDir, global, d, asset.KindMCP, name); lockErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 		} else {
 			if !jsonOutput {
-				fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+				fmt.Fprintf(os.Stdout, "\nUpdated %s\n", lockFileDisplayName(global))
 			}
 		}
 	}
@@ -642,12 +733,12 @@ func uninstallMCP(targetDir string, args []string, all, noLock, jsonOutput bool)
 	return []string{name}, nil
 }
 
-// removeMCPFromSystems removes an MCP entry from agent config files.
-func removeMCPFromSystems(name string, agentNames []string, targetDir string, quiet bool) error {
+// removeMCPFromSystems removes an MCP entry from system config files.
+func removeMCPFromSystems(name string, systemNames []string, targetDir string, quiet bool, global bool) error {
 	var targetSystems []system.System
-	if len(agentNames) > 0 {
+	if len(systemNames) > 0 {
 		var err error
-		targetSystems, err = system.ByNames(agentNames)
+		targetSystems, err = system.ByNames(systemNames)
 		if err != nil {
 			// Some systems may have been removed; fall back to all MCP-capable.
 			targetSystems = filterMCPCapable(system.All())
@@ -664,7 +755,7 @@ func removeMCPFromSystems(name string, agentNames []string, targetDir string, qu
 		if !sys.Supports(asset.KindMCP) {
 			continue
 		}
-		configPath := resolveMCPConfigPathFromSystem(sys, targetDir)
+		configPath := resolveMCPConfigPathFromSystem(sys, targetDir, global)
 		err := sys.Remove(asset.KindMCP, name, targetDir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  x %-24s error: %s\n", configPath, err.Error())
@@ -698,11 +789,48 @@ func lockedRequiredEnv(locked asset.LockedAsset) []string {
 	return nil
 }
 
+func lockedConfigHash(locked asset.LockedAsset) string {
+	if locked.Data == nil {
+		return ""
+	}
+	if v, ok := locked.Data["configHash"].(string); ok {
+		return v
+	}
+	return ""
+}
+
+func lockedMCPEntry(name string, registryName string, meta asset.MCPMeta, global bool, systems []system.System) asset.LockedAsset {
+	data := map[string]any{
+		"registry":   registryName,
+		"configHash": core.ComputeConfigHash(meta),
+	}
+	if requiredEnv := core.ExtractRequiredEnv(meta.Env); len(requiredEnv) > 0 {
+		data["requiredEnv"] = requiredEnv
+	}
+	if global {
+		data["systems"] = system.Names(systems)
+	}
+	return asset.LockedAsset{
+		Kind: asset.KindMCP,
+		Name: name,
+		Data: data,
+	}
+}
+
 // ---------------------------------------------------------------------------
 // runAssetList — shared list handler for all asset kinds
 // ---------------------------------------------------------------------------
 
 func runAssetList(cmd *cobra.Command, kind asset.Kind) error {
+	if err := validateScopeFlags(cmd); err != nil {
+		return err
+	}
+	global := isGlobalScope(cmd)
+	d, err := newDeps()
+	if err != nil {
+		return err
+	}
+
 	targetDir, err := resolveTargetDir(cmd)
 	if err != nil {
 		return err
@@ -719,7 +847,7 @@ func runAssetList(cmd *cobra.Command, kind asset.Kind) error {
 
 	if kind == asset.KindMCP {
 		// MCPs are config-only; list from lock file.
-		lf, _ := core.ReadLockFile(targetDir)
+		lf, _ := readScopedLock(targetDir, global, d)
 		lockedMCPs := core.AssetsByKind(lf, asset.KindMCP)
 		if len(lockedMCPs) == 0 {
 			if jsonOutput {
@@ -743,8 +871,15 @@ func runAssetList(cmd *cobra.Command, kind asset.Kind) error {
 	}
 
 	if kind == asset.KindAgent {
+		if global {
+			return listLockedAssets(targetDir, global, d, asset.KindAgent, jsonOutput)
+		}
 		// Agents are rendered per-system; scan each system to build system lists.
 		return listAgents(targetDir, jsonOutput)
+	}
+
+	if global {
+		return listLockedAssets(targetDir, global, d, kind, jsonOutput)
 	}
 
 	// File-based assets (skills).
@@ -788,6 +923,9 @@ type assetSyncResult struct {
 }
 
 func runAssetSync(cmd *cobra.Command, kind asset.Kind) error {
+	if err := validateScopeFlags(cmd); err != nil {
+		return err
+	}
 	result, err := runAssetSyncInner(cmd, kind)
 	if err != nil {
 		return err
@@ -795,6 +933,7 @@ func runAssetSync(cmd *cobra.Command, kind asset.Kind) error {
 	jsonOutput := wantsJSON(cmd)
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	targetDir, _ := resolveTargetDir(cmd)
+	global := isGlobalScope(cmd)
 
 	handler, _ := asset.Get(kind)
 	display := handler.DisplayName()
@@ -804,6 +943,7 @@ func runAssetSync(cmd *cobra.Command, kind asset.Kind) error {
 			Action:      "sync",
 			Kind:        kind,
 			TargetDir:   targetDir,
+			Global:      global,
 			DryRun:      dryRun,
 			Counts:      &jsonCounts{Installed: result.installed, Skipped: result.skipped, Errors: result.errors},
 			RequiredEnv: result.requiredEnv,
@@ -836,6 +976,11 @@ func runAssetSync(cmd *cobra.Command, kind asset.Kind) error {
 }
 
 func runAssetSyncInner(cmd *cobra.Command, kind asset.Kind) (*assetSyncResult, error) {
+	if err := validateScopeFlags(cmd); err != nil {
+		return nil, err
+	}
+	global := isGlobalScope(cmd)
+
 	d, err := newDeps()
 	if err != nil {
 		return nil, err
@@ -855,12 +1000,12 @@ func runAssetSyncInner(cmd *cobra.Command, kind asset.Kind) (*assetSyncResult, e
 		return nil, err
 	}
 
-	lf, err := core.ReadLockFile(targetDir)
+	lf, err := readScopedLock(targetDir, global, d)
 	if err != nil {
 		return nil, fmt.Errorf("reading lock file: %w", err)
 	}
 	if lf == nil {
-		return nil, fmt.Errorf("no duckrow.lock.json found in %s", targetDir)
+		return nil, fmt.Errorf("no %s found", lockFileDisplayName(global))
 	}
 
 	cfg, err := d.config.Load()
@@ -870,11 +1015,11 @@ func runAssetSyncInner(cmd *cobra.Command, kind asset.Kind) (*assetSyncResult, e
 
 	switch kind {
 	case asset.KindSkill:
-		return syncSkills(lf, cfg, targetDir, targetSystems, dryRun, force, quiet)
+		return syncSkills(lf, cfg, targetDir, targetSystems, dryRun, force, quiet, global)
 	case asset.KindMCP:
-		return syncMCPs(lf, cfg, targetDir, targetSystems, dryRun, force, quiet, d)
+		return syncMCPs(lf, cfg, targetDir, targetSystems, dryRun, force, quiet, global, d)
 	case asset.KindAgent:
-		return syncAgents(lf, cfg, targetDir, targetSystems, dryRun, force, quiet)
+		return syncAgents(lf, cfg, targetDir, targetSystems, dryRun, force, quiet, global)
 	default:
 		return &assetSyncResult{}, nil
 	}
@@ -886,6 +1031,7 @@ func syncSkills(
 	targetDir string,
 	targetSystems []system.System,
 	dryRun, force, quiet bool,
+	global bool,
 ) (*assetSyncResult, error) {
 	res := &assetSyncResult{}
 
@@ -897,10 +1043,29 @@ func syncSkills(
 	orch := core.NewOrchestrator()
 
 	for _, skill := range lockedSkills {
+		systemsForAsset := targetSystems
+		if global {
+			var err error
+			systemsForAsset, err = resolveGlobalSyncSystems(asset.KindSkill, targetSystems, lockedSystems(skill))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %s: %v\n", skill.Name, err)
+				res.errors++
+				continue
+			}
+		}
 		// Check if skill directory already exists.
 		skillDir := filepath.Join(targetDir, ".agents", "skills", skill.Name)
 		if !force {
-			if _, statErr := os.Stat(skillDir); statErr == nil {
+			if global {
+				systemsForAsset = missingGlobalSystems(asset.KindSkill, skill.Name, systemsForAsset)
+				if len(systemsForAsset) == 0 {
+					res.skipped++
+					if dryRun && !quiet {
+						fmt.Fprintf(os.Stdout, "skip: %s (already installed)\n", skill.Name)
+					}
+					continue
+				}
+			} else if _, statErr := os.Stat(skillDir); statErr == nil {
 				res.skipped++
 				if dryRun && !quiet {
 					fmt.Fprintf(os.Stdout, "skip: %s (already installed)\n", skill.Name)
@@ -937,9 +1102,11 @@ func syncSkills(
 
 		_, installErr := orch.InstallFromSource(psource, asset.KindSkill, core.OrchestratorInstallOptions{
 			TargetDir:     targetDir,
-			TargetSystems: targetSystems,
+			TargetSystems: systemsForAsset,
 			NameFilter:    skill.Name,
 			Commit:        skill.Commit,
+			Force:         force || global,
+			Global:        global,
 		})
 		if installErr != nil {
 			fmt.Fprintf(os.Stderr, "Error: %s: %v\n", skill.Name, installErr)
@@ -962,6 +1129,7 @@ func syncMCPs(
 	targetDir string,
 	targetSystems []system.System,
 	dryRun, force, quiet bool,
+	global bool,
 	d *deps,
 ) (*assetSyncResult, error) {
 	result := &assetSyncResult{
@@ -997,7 +1165,15 @@ func syncMCPs(
 
 		// Determine systems for this MCP.
 		systems := targetSystems
-		if len(systems) == 0 {
+		if global {
+			var err error
+			systems, err = resolveGlobalSyncSystems(asset.KindMCP, targetSystems, lockedSystems(lockedMCP))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %s: %v\n", lockedMCP.Name, err)
+				result.errors++
+				continue
+			}
+		} else if len(systems) == 0 {
 			// Default: all MCP-capable systems detected in the folder.
 			detected := system.DetectInFolder(targetDir)
 			systems = filterMCPCapable(detected)
@@ -1013,6 +1189,8 @@ func syncMCPs(
 			result.errors++
 			continue
 		}
+		currentHash := core.ComputeConfigHash(meta)
+		configChanged := lockedConfigHash(lockedMCP) != "" && lockedConfigHash(lockedMCP) != currentHash
 		a := asset.Asset{
 			Kind:        asset.KindMCP,
 			Name:        mcpInfo.MCP.Name,
@@ -1025,7 +1203,7 @@ func syncMCPs(
 			if !sys.Supports(asset.KindMCP) {
 				continue
 			}
-			err := sys.Install(a, targetDir, system.InstallOptions{Force: force})
+			err := sys.Install(a, targetDir, system.InstallOptions{Force: force || configChanged, Global: global})
 			if err != nil {
 				// Skip silently for already-exists.
 				continue
@@ -1034,6 +1212,10 @@ func syncMCPs(
 		}
 
 		if wrote {
+			entry := lockedMCPEntry(lockedMCP.Name, mcpInfo.RegistryName, meta, global, systems)
+			if err := addOrUpdateScopedAsset(targetDir, global, d, entry); err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", err)
+			}
 			if !quiet {
 				fmt.Fprintf(os.Stdout, "Installed: %s\n", lockedMCP.Name)
 			}
@@ -1361,6 +1543,7 @@ func installAgent(
 	targetSystems []system.System,
 	noLock, force bool,
 	jsonOutput bool,
+	global bool,
 	d *deps,
 ) error {
 	var source *core.ParsedSource
@@ -1395,7 +1578,9 @@ func installAgent(
 	source.ApplyCloneURLOverride(cfg.Settings.CloneURLOverrides)
 
 	// Resolve target systems for agents.
-	if targetSystems == nil {
+	if global {
+		// Already resolved before dispatch.
+	} else if targetSystems == nil {
 		// Default: all agent-capable systems detected in the folder.
 		detected := system.DetectInFolder(targetDir)
 		targetSystems = filterAgentCapable(detected)
@@ -1420,6 +1605,7 @@ func installAgent(
 		NameFilter:    agentFilter,
 		Commit:        registryCommit,
 		Force:         force,
+		Global:        global,
 	})
 	if err != nil {
 		return err
@@ -1428,7 +1614,11 @@ func installAgent(
 	// Read existing lock for source-change warnings.
 	var existingLock *core.LockFile
 	if !noLock {
-		existingLock, _ = core.ReadLockFile(targetDir)
+		if global {
+			existingLock, _ = core.ReadGlobalLockFile(d.config.ConfigDir())
+		} else {
+			existingLock, _ = core.ReadLockFile(targetDir)
+		}
 	}
 
 	if !jsonOutput {
@@ -1472,12 +1662,21 @@ func installAgent(
 				Commit: r.Commit,
 				Ref:    r.Ref,
 			}
-			if lockErr := core.AddOrUpdateAsset(targetDir, entry); lockErr != nil {
+			if global {
+				entry.Data = map[string]any{"systems": r.Systems}
+			}
+			var lockErr error
+			if global {
+				lockErr = core.AddOrUpdateGlobalAsset(d.config.ConfigDir(), entry)
+			} else {
+				lockErr = core.AddOrUpdateAsset(targetDir, entry)
+			}
+			if lockErr != nil {
 				fmt.Fprintf(os.Stderr, "Warning: failed to update lock file: %v\n", lockErr)
 			} else {
 				lockUpdated = true
 				if !jsonOutput {
-					fmt.Fprintln(os.Stdout, "\nUpdated duckrow.lock.json")
+					fmt.Fprintf(os.Stdout, "\nUpdated %s\n", lockFileDisplayName(global))
 				}
 			}
 		} else if !noLock && r.Commit == "" {
@@ -1492,6 +1691,7 @@ func installAgent(
 			Action:      "install",
 			Kind:        asset.KindAgent,
 			TargetDir:   targetDir,
+			Global:      global,
 			LockUpdated: lockUpdated,
 			Counts:      &jsonCounts{Installed: len(results)},
 			Assets:      jsonAssets,
@@ -1505,7 +1705,10 @@ func installAgent(
 }
 
 // uninstallAgent handles agent-specific uninstall logic.
-func uninstallAgent(orch *core.Orchestrator, targetDir string, args []string, all, noLock, jsonOutput bool) ([]string, error) {
+func uninstallAgent(orch *core.Orchestrator, targetDir string, args []string, all, noLock, jsonOutput bool, global bool, d *deps) ([]string, error) {
+	if global {
+		return uninstallGlobalFileAsset(asset.KindAgent, targetDir, args, all, noLock, jsonOutput, d)
+	}
 	if all {
 		// Scan to find all installed agents, then remove each.
 		allInstalled, err := orch.ScanFolder(targetDir)
@@ -1665,6 +1868,7 @@ func syncAgents(
 	targetDir string,
 	targetSystems []system.System,
 	dryRun, force, quiet bool,
+	global bool,
 ) (*assetSyncResult, error) {
 	res := &assetSyncResult{}
 
@@ -1680,29 +1884,37 @@ func syncAgents(
 	// per-system. During sync we always target all agent-capable systems so
 	// that files are restored for every system, regardless of which system
 	// directories currently exist on disk.
-	if targetSystems == nil {
+	if global {
+		// Resolved per lock entry below so the original install target is preserved.
+	} else if targetSystems == nil {
 		targetSystems = filterAgentCapable(system.All())
 	} else {
 		targetSystems = filterAgentCapable(targetSystems)
 	}
 
 	for _, agent := range lockedAgents {
+		systemsForAsset := targetSystems
+		if global {
+			var err error
+			systemsForAsset, err = resolveGlobalSyncSystems(asset.KindAgent, targetSystems, lockedSystems(agent))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %s: %v\n", agent.Name, err)
+				res.errors++
+				continue
+			}
+		}
 		// Check if agent file already exists in any target system.
 		if !force {
-			filename := agent.Name + ".md"
-			exists := false
-			for _, sys := range targetSystems {
-				agentDir := sys.AssetDir(asset.KindAgent, targetDir)
-				if agentDir == "" {
+			if global {
+				systemsForAsset = missingGlobalSystems(asset.KindAgent, agent.Name, systemsForAsset)
+				if len(systemsForAsset) == 0 {
+					res.skipped++
+					if dryRun && !quiet {
+						fmt.Fprintf(os.Stdout, "skip: %s (already installed)\n", agent.Name)
+					}
 					continue
 				}
-				agentPath := filepath.Join(agentDir, filename)
-				if _, statErr := os.Stat(agentPath); statErr == nil {
-					exists = true
-					break
-				}
-			}
-			if exists {
+			} else if anyAgentExists(agent.Name, targetDir, systemsForAsset) {
 				res.skipped++
 				if dryRun && !quiet {
 					fmt.Fprintf(os.Stdout, "skip: %s (already installed)\n", agent.Name)
@@ -1739,9 +1951,11 @@ func syncAgents(
 
 		_, installErr := orch.InstallFromSource(psource, asset.KindAgent, core.OrchestratorInstallOptions{
 			TargetDir:     targetDir,
-			TargetSystems: targetSystems,
+			TargetSystems: systemsForAsset,
 			NameFilter:    agent.Name,
 			Commit:        agent.Commit,
+			Force:         force,
+			Global:        global,
 		})
 		if installErr != nil {
 			fmt.Fprintf(os.Stderr, "Error: %s: %v\n", agent.Name, installErr)
@@ -1784,6 +1998,196 @@ func filterMCPCapable(systems []system.System) []system.System {
 	return result
 }
 
+func filterKindCapable(kind asset.Kind, systems []system.System) []system.System {
+	switch kind {
+	case asset.KindMCP:
+		return filterMCPCapable(systems)
+	case asset.KindAgent:
+		return filterAgentCapable(systems)
+	default:
+		var result []system.System
+		for _, s := range systems {
+			if s.Supports(kind) {
+				result = append(result, s)
+			}
+		}
+		return result
+	}
+}
+
+func filterGlobalCapable(kind asset.Kind, systems []system.System) []system.System {
+	compatible := filterKindCapable(kind, systems)
+	result := make([]system.System, 0, len(compatible))
+	for _, sys := range compatible {
+		if hasGlobalPath(kind, sys) {
+			result = append(result, sys)
+		}
+	}
+	return result
+}
+
+func hasGlobalPath(kind asset.Kind, sys system.System) bool {
+	switch kind {
+	case asset.KindSkill:
+		type globalSkillPath interface{ HasGlobalSkillDir() bool }
+		p, ok := sys.(globalSkillPath)
+		return ok && p.HasGlobalSkillDir()
+	case asset.KindAgent:
+		type globalAgentPath interface{ HasGlobalAgentDir() bool }
+		p, ok := sys.(globalAgentPath)
+		return ok && p.HasGlobalAgentDir()
+	case asset.KindMCP:
+		type globalMCPPath interface{ HasGlobalMCPConfigPath() bool }
+		p, ok := sys.(globalMCPPath)
+		return ok && p.HasGlobalMCPConfigPath()
+	default:
+		return false
+	}
+}
+
+func resolveGlobalTargetSystems(kind asset.Kind, explicit []system.System) ([]system.System, error) {
+	if explicit != nil {
+		targets := filterGlobalCapable(kind, explicit)
+		if len(targets) == 0 {
+			return nil, fmt.Errorf("none of the specified systems support global %s", kind)
+		}
+		return targets, nil
+	}
+
+	targets := filterGlobalCapable(kind, system.Detect())
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("no compatible systems detected for global %s install; specify systems with --systems", kind)
+	}
+	return targets, nil
+}
+
+func resolveGlobalSyncSystems(kind asset.Kind, explicit []system.System, locked []string) ([]system.System, error) {
+	if explicit != nil {
+		return resolveGlobalTargetSystems(kind, explicit)
+	}
+	if len(locked) > 0 {
+		systems, err := system.ByNames(locked)
+		if err != nil {
+			return nil, err
+		}
+		return filterKindCapable(kind, systems), nil
+	}
+	return resolveGlobalTargetSystems(kind, nil)
+}
+
+func missingGlobalSystems(kind asset.Kind, name string, systems []system.System) []system.System {
+	missing := make([]system.System, 0, len(systems))
+	for _, sys := range systems {
+		path := globalAssetPath(kind, name, sys)
+		if path == "" {
+			continue
+		}
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			missing = append(missing, sys)
+		}
+	}
+	return missing
+}
+
+func globalAssetPath(kind asset.Kind, name string, sys system.System) string {
+	switch kind {
+	case asset.KindSkill:
+		return filepath.Join(sys.AssetDir(asset.KindSkill, ""), sanitizeAssetName(name), "SKILL.md")
+	case asset.KindAgent:
+		return filepath.Join(sys.AssetDir(asset.KindAgent, ""), sanitizeAssetName(name)+".md")
+	default:
+		return ""
+	}
+}
+
+func anyAgentExists(name string, targetDir string, systems []system.System) bool {
+	filename := sanitizeAssetName(name) + ".md"
+	for _, sys := range systems {
+		agentDir := sys.AssetDir(asset.KindAgent, targetDir)
+		if agentDir == "" {
+			continue
+		}
+		agentPath := filepath.Join(agentDir, filename)
+		if _, statErr := os.Stat(agentPath); statErr == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func sanitizeAssetName(name string) string {
+	name = strings.ToLower(name)
+	var result []byte
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' {
+			result = append(result, c)
+		} else {
+			result = append(result, '-')
+		}
+	}
+	name = strings.Trim(string(result), "-.")
+	if len(name) > 255 {
+		name = name[:255]
+	}
+	if name == "" {
+		name = "unnamed-skill"
+	}
+	return name
+}
+
+func readScopedLock(targetDir string, global bool, d *deps) (*core.LockFile, error) {
+	if global {
+		return core.ReadGlobalLockFile(d.config.ConfigDir())
+	}
+	return core.ReadLockFile(targetDir)
+}
+
+func removeScopedAssetEntry(targetDir string, global bool, d *deps, kind asset.Kind, name string) error {
+	if global {
+		return core.RemoveGlobalAssetEntry(d.config.ConfigDir(), kind, name)
+	}
+	return core.RemoveAssetEntry(targetDir, kind, name)
+}
+
+func addOrUpdateScopedAsset(targetDir string, global bool, d *deps, entry asset.LockedAsset) error {
+	if global {
+		return core.AddOrUpdateGlobalAsset(d.config.ConfigDir(), entry)
+	}
+	return core.AddOrUpdateAsset(targetDir, entry)
+}
+
+func lockFileDisplayName(global bool) string {
+	if global {
+		return "global.lock.json"
+	}
+	return "duckrow.lock.json"
+}
+
+func listLockedAssets(targetDir string, global bool, d *deps, kind asset.Kind, jsonOutput bool) error {
+	lf, _ := readScopedLock(targetDir, global, d)
+	locked := core.AssetsByKind(lf, kind)
+	if len(locked) == 0 {
+		if jsonOutput {
+			return writeJSON([]jsonAsset{})
+		}
+		handler, _ := asset.Get(kind)
+		fmt.Fprintf(os.Stdout, "No %ss installed.\n", strings.ToLower(handler.DisplayName()))
+		return nil
+	}
+	assets := make([]jsonAsset, 0, len(locked))
+	for _, a := range locked {
+		assets = append(assets, lockedAssetJSON(a))
+	}
+	if jsonOutput {
+		return writeJSON(assets)
+	}
+	for _, a := range assets {
+		fmt.Fprintf(os.Stdout, "%s\n", a.Name)
+	}
+	return nil
+}
+
 // deduplicateSystems removes duplicate systems by name.
 func deduplicateSystems(systems []system.System) []system.System {
 	seen := make(map[string]bool)
@@ -1799,7 +2203,16 @@ func deduplicateSystems(systems []system.System) []system.System {
 
 // resolveMCPConfigPathFromSystem returns the project-relative MCP config path
 // for a system, checking the alternative path first.
-func resolveMCPConfigPathFromSystem(sys system.System, projectDir string) string {
+func resolveMCPConfigPathFromSystem(sys system.System, projectDir string, global bool) string {
+	if global {
+		type globalConfigPathResolver interface {
+			ResolveGlobalMCPConfigPath() string
+		}
+		if r, ok := sys.(globalConfigPathResolver); ok {
+			return r.ResolveGlobalMCPConfigPath()
+		}
+		return ""
+	}
 	type configPathResolver interface {
 		ResolveMCPConfigPathRel(projectDir string) string
 	}
