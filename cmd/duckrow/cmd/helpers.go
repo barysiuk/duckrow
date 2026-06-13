@@ -32,6 +32,9 @@ func truncateSource(source string) string {
 
 // resolveTargetDir resolves the --dir flag or falls back to cwd.
 func resolveTargetDir(cmd *cobra.Command) (string, error) {
+	if isGlobalScope(cmd) {
+		return "", nil
+	}
 	dir, _ := cmd.Flags().GetString("dir")
 	if dir != "" {
 		return dir, nil
@@ -41,6 +44,27 @@ func resolveTargetDir(cmd *cobra.Command) (string, error) {
 		return "", fmt.Errorf("getting current directory: %w", err)
 	}
 	return cwd, nil
+}
+
+func isGlobalScope(cmd *cobra.Command) bool {
+	if cmd.Flags().Lookup("global") == nil {
+		return false
+	}
+	global, _ := cmd.Flags().GetBool("global")
+	return global
+}
+
+func validateScopeFlags(cmd *cobra.Command) error {
+	if !isGlobalScope(cmd) {
+		return nil
+	}
+	if cmd.Flags().Lookup("dir") != nil {
+		dir, _ := cmd.Flags().GetString("dir")
+		if dir != "" {
+			return fmt.Errorf("--global and --dir are mutually exclusive")
+		}
+	}
+	return nil
 }
 
 // resolveTargetSystems parses the --systems flag into []system.System.

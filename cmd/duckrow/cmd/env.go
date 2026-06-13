@@ -27,12 +27,12 @@ values from the process environment, project .env.duckrow, and global
 	RunE: func(cmd *cobra.Command, args []string) error {
 		// Manual flag parsing because cobra's flag parsing doesn't handle
 		// the -- separator well with DisableFlagParsing.
-		mcpName, targetDir, cmdArgs, err := parseEnvArgs(args)
+		mcpName, targetDir, global, cmdArgs, err := parseEnvArgs(args)
 		if err != nil {
 			return err
 		}
 
-		if targetDir == "" {
+		if targetDir == "" && !global {
 			targetDir, err = os.Getwd()
 			if err != nil {
 				return fmt.Errorf("getting current directory: %w", err)
@@ -40,11 +40,23 @@ values from the process environment, project .env.duckrow, and global
 		}
 
 		// Read lock file.
-		lf, err := core.ReadLockFile(targetDir)
+		var lf *core.LockFile
+		if global {
+			d, depErr := newDeps()
+			if depErr != nil {
+				return depErr
+			}
+			lf, err = core.ReadGlobalLockFile(d.config.ConfigDir())
+		} else {
+			lf, err = core.ReadLockFile(targetDir)
+		}
 		if err != nil {
 			return fmt.Errorf("reading lock file: %w", err)
 		}
 		if lf == nil {
+			if global {
+				return fmt.Errorf("global.lock.json not found in %s", core.GlobalConfigDir())
+			}
 			return fmt.Errorf("duckrow.lock.json not found in %s", targetDir)
 		}
 
@@ -104,20 +116,23 @@ func lockedRequiredEnvVars(locked asset.LockedAsset) []string {
 }
 
 // parseEnvArgs manually parses the args for `duckrow env`.
-// Expected format: --mcp <name> [-d <dir>] -- <command> [args...]
-func parseEnvArgs(args []string) (mcpName, targetDir string, cmdArgs []string, err error) {
+// Expected format: [--global] --mcp <name> [-d <dir>] -- <command> [args...]
+func parseEnvArgs(args []string) (mcpName, targetDir string, global bool, cmdArgs []string, err error) {
 	i := 0
 	for i < len(args) {
 		switch args[i] {
+		case "--global":
+			global = true
+			i++
 		case "--mcp":
 			if i+1 >= len(args) {
-				return "", "", nil, fmt.Errorf("--mcp requires a value")
+				return "", "", false, nil, fmt.Errorf("--mcp requires a value")
 			}
 			mcpName = args[i+1]
 			i += 2
 		case "-d", "--dir":
 			if i+1 >= len(args) {
-				return "", "", nil, fmt.Errorf("%s requires a value", args[i])
+				return "", "", false, nil, fmt.Errorf("%s requires a value", args[i])
 			}
 			targetDir = args[i+1]
 			i += 2
@@ -125,18 +140,21 @@ func parseEnvArgs(args []string) (mcpName, targetDir string, cmdArgs []string, e
 			cmdArgs = args[i+1:]
 			i = len(args) // exit loop
 		default:
-			return "", "", nil, fmt.Errorf("unexpected argument: %s", args[i])
+			return "", "", false, nil, fmt.Errorf("unexpected argument: %s", args[i])
 		}
+	}
+	if global && targetDir != "" {
+		return "", "", false, nil, fmt.Errorf("--global and --dir are mutually exclusive")
 	}
 
 	if mcpName == "" {
-		return "", "", nil, fmt.Errorf("--mcp flag is required")
+		return "", "", false, nil, fmt.Errorf("--mcp flag is required")
 	}
 	if len(cmdArgs) == 0 {
-		return "", "", nil, fmt.Errorf("no command specified after --")
+		return "", "", false, nil, fmt.Errorf("no command specified after --")
 	}
 
-	return mcpName, targetDir, cmdArgs, nil
+	return mcpName, targetDir, global, cmdArgs, nil
 }
 
 func init() {
