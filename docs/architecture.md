@@ -7,7 +7,7 @@ How duckrow is structured internally, how the pluggable architecture works, and 
 duckrow is built around two core abstractions:
 
 - **Asset** -- a system-agnostic unit that duckrow manages. Today this means skills (markdown-based instructions), MCP server configurations, and agents (custom subagent personas). The architecture supports future kinds like rules, hooks, or routines without structural changes.
-- **System** -- an AI coding tool that consumes assets. Each system is a self-contained unit that knows its own paths, config formats, and detection logic. Systems include OpenCode, Cursor, Claude Code, GitHub Copilot, Codex, Gemini CLI, and Goose.
+- **System** -- an AI coding tool that consumes assets. Each system is a self-contained unit that knows its own paths, config formats, and detection logic. Systems include OpenCode, Cursor, Claude Code, GitHub Copilot CLI, Codex CLI, and Gemini CLI.
 
 A third component, the **Orchestrator**, coordinates these two during lifecycle operations (install, remove, scan, sync). It is both kind-agnostic and system-agnostic -- it talks to assets and systems exclusively through their interfaces.
 
@@ -25,10 +25,9 @@ A third component, the **Orchestrator**, coordinates these two during lifecycle 
       | SkillHandler   |        | OpenCode      |
       | MCPHandler     |        | Cursor        |
       | AgentHandler   |        | Claude Code   |
-      | (future kinds) |        | Copilot       |
-      +----------------+        | Codex         |
-                                | Gemini CLI    |
-                                | Goose         |
+      | (future kinds) |        | Copilot CLI   |
+      +----------------+        | Codex CLI     |
+      						| Gemini CLI    |
                                 | (future tools)|
                                 +---------------+
 ```
@@ -74,9 +73,9 @@ The two key responsibilities of a handler:
 
 **Skills** are file-based assets. A skill is a directory containing a `SKILL.md` file with YAML frontmatter (author, version, description). Skills are cloned from git repositories, stored in `.agents/skills/`, and discovered by walking the filesystem.
 
-**MCP Servers** are config-only assets. An MCP is defined in a registry manifest with a command, args, and environment variables. MCPs are not stored on disk as files -- they are written into system-specific JSON config files (e.g., `.cursor/mcp.json`, `opencode.json`).
+**MCP Servers** are config-only assets. An MCP is defined in a registry manifest with a command, args, and environment variables. MCPs are not stored on disk as files -- they are written into system-specific config files (e.g., `.cursor/mcp.json`, `opencode.json`, `.codex/config.toml`).
 
-**Agents** are file-based assets with per-system rendering. An agent is a single markdown file with YAML frontmatter defining a specialized persona. Unlike skills, agents do NOT have a canonical copy on disk -- each agent-capable system (Claude Code, OpenCode, GitHub Copilot, Gemini CLI) gets its own rendered file in its agents directory (e.g., `.claude/agents/`, `.opencode/agents/`). The rendering process merges base frontmatter with system-specific override blocks, passing all field values through verbatim.
+**Agents** are file-based assets with per-system rendering. An agent is a single markdown file with YAML frontmatter defining a specialized persona. Unlike skills, agents do NOT have a canonical copy on disk -- each agent-capable system (Claude Code, OpenCode, GitHub Copilot CLI, Gemini CLI) gets its own rendered file in its agents directory (e.g., `.claude/agents/`, `.opencode/agents/`). The rendering process merges base frontmatter with system-specific override blocks, passing all field values through verbatim.
 
 These differences -- file-based, config-only, and rendered-per-system -- are handled entirely within the handler implementations. The orchestrator and TUI don't need to care.
 
@@ -100,26 +99,25 @@ Most systems embed `BaseSystem`, which provides sensible defaults for all interf
 
 - **Skill installation** -- universal systems do nothing (the orchestrator handles the canonical copy in `.agents/skills/`). Non-universal systems create a relative symlink from their own skills directory to the canonical location.
 - **Agent installation** -- renders the agent markdown file with system-specific frontmatter overrides applied, then writes it directly into the system's agents directory (e.g., `.claude/agents/`, `.opencode/agents/`).
-- **MCP installation** -- reads or creates a JSON/JSONC config file, patches in the MCP server entry under the system's config key using JSON Pointer operations.
+- **MCP installation** -- reads or creates a system config file and patches in the MCP server entry under the system's config key. Most systems use JSON/JSONC; Codex uses TOML.
 - **Detection** -- checks `configSignals` (project-level files like `opencode.json`, `.cursor/`) and `detectPaths` (global install locations like `~/.cursor/`).
 
-Systems that need custom behavior override specific methods. For example, OpenCode and GitHub Copilot override `Install()` because their MCP config format differs from the standard `{ "command": "...", "args": [...] }` shape. They handle MCP installation themselves and delegate skill installation back to `BaseSystem`.
+Systems that need custom behavior override specific methods. For example, OpenCode, GitHub Copilot CLI, Gemini CLI, and Codex CLI override `Install()` because their MCP config formats differ from the standard `{ "command": "...", "args": [...] }` shape. They handle MCP installation themselves and delegate skill installation back to `BaseSystem`.
 
 ### Built-in Systems
 
 | System | Universal | Skills Dir | MCP Support | Agents Dir | Custom Install |
 |--------|-----------|-----------|-------------|------------|----------------|
 | OpenCode | yes | `.agents/skills` | yes | `.opencode/agents` | yes |
-| GitHub Copilot | yes | `.agents/skills` | yes | `.github/agents` | yes |
-| Codex | yes | `.agents/skills` | no | — | no |
-| Gemini CLI | yes | `.agents/skills` | no | `.gemini/agents` | no |
+| GitHub Copilot CLI | yes | `.agents/skills` | yes | `.github/agents` | yes |
+| Codex CLI | yes | `.agents/skills` | yes | — | yes |
+| Gemini CLI | yes | `.agents/skills` | yes | `.gemini/agents` | yes |
 | Cursor | no | `.cursor/skills` | yes | — | no |
 | Claude Code | no | `.claude/skills` | yes | `.claude/agents` | no |
-| Goose | no | `.goose/skills` | no | — | no |
 
 ### Universal vs. Non-Universal
 
-Universal systems share the `.agents/skills/` directory directly. When a skill is installed, it is copied once to `.agents/skills/<name>/`, and all four universal systems (OpenCode, Copilot, Codex, Gemini CLI) see it immediately.
+Universal systems share the `.agents/skills/` directory directly. When a skill is installed, it is copied once to `.agents/skills/<name>/`, and all four universal systems (OpenCode, GitHub Copilot CLI, Codex CLI, Gemini CLI) see it immediately.
 
 Non-universal systems have their own skills directory (e.g., `.cursor/skills/`). The orchestrator creates symlinks from the system's directory to the canonical `.agents/skills/` copy, so the skill content is never duplicated.
 

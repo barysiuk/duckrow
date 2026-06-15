@@ -65,6 +65,11 @@ installed systems that support the asset kind. It does not fall back to all know
 systems. If no compatible systems are detected, the command fails with a message
 that suggests using `--systems`.
 
+Use `duckrow systems list --global --kind mcp --json` to inspect which globally
+detected systems Duckrow can target for an asset kind. Unlike install/sync, this
+discovery command exits successfully with an empty `systems` array when nothing
+is detected.
+
 This differs intentionally from some project-local behavior, where writes are
 limited to a project directory and broader fallbacks are safer.
 
@@ -87,10 +92,9 @@ Duckrow uses system-specific user-level locations in global scope.
 | OpenCode | `$XDG_CONFIG_HOME/opencode/skills` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `.jsonc` | `$XDG_CONFIG_HOME/opencode/agents` |
 | Claude Code | `~/.claude/skills` | `~/.claude/.mcp.json` | `~/.claude/agents` |
 | Cursor | `~/.cursor/skills` | `~/.cursor/mcp.json` | - |
-| GitHub Copilot | `~/.copilot/skills` | `$XDG_CONFIG_HOME/Code/User/mcp.json` | `~/.copilot/agents` |
-| Codex | `$CODEX_HOME/skills` | - | - |
-| Gemini CLI | `~/.gemini/skills` | - | `~/.gemini/agents` |
-| Goose | `$XDG_CONFIG_HOME/goose/skills` | - | - |
+| GitHub Copilot CLI | `$COPILOT_HOME/skills` or `~/.copilot/skills` | `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json` | `$COPILOT_HOME/agents` or `~/.copilot/agents` |
+| Codex CLI | `$CODEX_HOME/skills` or `~/.codex/skills` | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` | - |
+| Gemini CLI | `~/.gemini/skills` | `~/.gemini/settings.json` | `~/.gemini/agents` |
 
 ## MCP Runtime Env
 

@@ -153,7 +153,7 @@ If symlink creation fails (e.g., on Windows), falls back to a full directory cop
 
 ## Systems
 
-duckrow knows about 7 AI coding systems, split into two categories.
+duckrow knows about 6 AI coding systems, split into two categories.
 
 ### Universal Systems
 
@@ -162,9 +162,9 @@ These read directly from `.agents/skills/` -- they always receive installed skil
 | System | Skills Directory | Alt Directories |
 |--------|-----------------|-----------------|
 | OpenCode | `.agents/skills` | `.opencode/skills` |
-| Codex | `.agents/skills` | - |
+| Codex CLI | `.agents/skills` | - |
 | Gemini CLI | `.agents/skills` | - |
-| GitHub Copilot | `.agents/skills` | `.github/skills` |
+| GitHub Copilot CLI | `.agents/skills` | `.github/skills` |
 
 ### Non-Universal Systems
 
@@ -174,7 +174,6 @@ These have their own skill directories. They only receive skills when explicitly
 |--------|-----------------|
 | Claude Code | `.claude/skills` |
 | Cursor | `.cursor/skills` |
-| Goose | `.goose/skills` |
 
 When `--systems cursor,claude-code` is passed, duckrow:
 1. Copies files to `.agents/skills/<skill>/` (canonical)

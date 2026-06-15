@@ -108,6 +108,34 @@ duckrow status /path/to/project --json
 |------|-------|------|---------|-------------|
 | `--json` | - | bool | false | Output as JSON |
 
+## Systems
+
+### systems list
+
+List systems Duckrow detects as installed or configured. This command is intended for integrations that need Duckrow's system detection without reimplementing config-path logic.
+
+Project scope checks systems active in the target folder plus globally detected systems. Global scope checks user-level system locations only. When `--kind` is set, results are limited to systems that support that asset kind; for `--global`, systems must also have a safe global target path for the kind.
+
+```bash
+# List detected systems for the current directory
+duckrow systems list
+
+# List detected MCP-capable systems for a project
+duckrow systems list --dir /path/to/project --kind mcp
+
+# List globally detected MCP-capable systems as JSON
+duckrow systems list --global --kind mcp --json
+```
+
+| Flag | Short | Type | Default | Description |
+|------|-------|------|---------|-------------|
+| `--dir` | `-d` | string | Current directory | Target project directory |
+| `--global` | - | bool | false | List user/global system installations |
+| `--kind` | - | string | - | Filter by asset kind: `skill`, `mcp`, or `agent` |
+| `--json` | - | bool | false | Output as JSON |
+
+`--global` and `--dir` are mutually exclusive.
+
 ## Skill Management
 
 Skills are managed through the `duckrow skill` subcommand group.
@@ -354,6 +382,9 @@ Wrote MCP config to:
   + opencode.json           (OpenCode)
   + .mcp.json               (Claude Code)
   + .cursor/mcp.json        (Cursor)
+  + .codex/config.toml      (Codex CLI)
+  + .gemini/settings.json   (Gemini CLI)
+  + .github/mcp.json        (GitHub Copilot CLI)
 
 Updated duckrow.lock.json
 
@@ -802,6 +833,12 @@ duckrow                              Launch interactive TUI
       --json                             Output as JSON
   status [path]                      Show installed skills, agents, and MCPs for a folder
     --json                             Output as JSON
+  systems                            List detected supported systems
+    list                               List systems Duckrow detects
+      --dir, -d <path>                   Target directory
+      --global                           List user/global system installations
+      --kind <kind>                      Filter by asset kind
+      --json                             Output as JSON
   sync                               Install skills, agents, and MCPs from lock file
     --dir, -d <path>                   Target directory
     --dry-run                          Preview without changes
@@ -811,6 +848,7 @@ duckrow                              Launch interactive TUI
   skill                              Manage skills
     install <source-or-name>           Install skill(s)
       --dir, -d <path>                   Target directory
+      --global                           Target user/global system locations
       --registry, -r <name>              Registry filter
       --internal                         Include internal skills
       --systems <names>                  System names for symlinks
@@ -819,11 +857,13 @@ duckrow                              Launch interactive TUI
       --json                             Output as JSON
     uninstall [name]                   Remove an installed skill
       --dir, -d <path>                   Target directory
+      --global                           Target user/global system locations
       --all                              Remove all skills
       --no-lock                          Skip writing to lock file
       --json                             Output as JSON
     list                               List installed skills
       --dir, -d <path>                   Target directory
+      --global                           List user/global installations
       --json                             Output as JSON
     sync                               Install skills from lock file
       --dir, -d <path>                   Target directory
@@ -843,6 +883,7 @@ duckrow                              Launch interactive TUI
   mcp                                Manage MCP server configurations
     install <name>                     Install an MCP config from a registry
       --dir, -d <path>                   Target directory
+      --global                           Target user/global system locations
       --registry, -r <name>              Registry filter
       --systems <names>                  System names to target
       --no-lock                          Skip writing to lock file
@@ -850,14 +891,17 @@ duckrow                              Launch interactive TUI
       --json                             Output as JSON
     uninstall [name]                   Remove an installed MCP config
       --dir, -d <path>                   Target directory
+      --global                           Target user/global system locations
       --all                              Remove all MCPs
       --no-lock                          Skip writing to lock file
       --json                             Output as JSON
     list                               List installed MCP configs
       --dir, -d <path>                   Target directory
+      --global                           List user/global installations
       --json                             Output as JSON
     sync                               Restore MCP configs from lock file
       --dir, -d <path>                   Target directory
+      --global                           Sync user/global installations
       --dry-run                          Preview without changes
       --force                            Overwrite existing entries
       --systems <names>                  System names to target
@@ -865,6 +909,7 @@ duckrow                              Launch interactive TUI
   agent                              Manage agents
     install <source-or-name>           Install agent(s)
       --dir, -d <path>                   Target directory
+      --global                           Target user/global system locations
       --registry, -r <name>              Registry filter
       --systems <names>                  System names to target
       --no-lock                          Skip writing to lock file
@@ -872,14 +917,17 @@ duckrow                              Launch interactive TUI
       --json                             Output as JSON
     uninstall [name]                   Remove an installed agent
       --dir, -d <path>                   Target directory
+      --global                           Target user/global system locations
       --all                              Remove all agents
       --no-lock                          Skip writing to lock file
       --json                             Output as JSON
     list                               List installed agents
       --dir, -d <path>                   Target directory
+      --global                           List user/global installations
       --json                             Output as JSON
     sync                               Install agents from lock file
       --dir, -d <path>                   Target directory
+      --global                           Sync user/global installations
       --dry-run                          Preview without changes
       --force                            Overwrite existing
       --systems <names>                  System names to target

@@ -10,17 +10,19 @@ type Codex struct {
 // NewCodex creates a configured Codex system.
 func NewCodex() *Codex {
 	return &Codex{BaseSystem{
-		name:            "codex",
-		displayName:     "Codex",
-		universal:       true,
-		skillsDir:       ".agents/skills",
-		globalSkillsDir: "$CODEX_HOME/skills",
-		detectPaths:     []string{"$CODEX_HOME", "/etc/codex"},
-		configSignals:   []string{"codex.md"},
-		supportedKinds:  []asset.Kind{asset.KindSkill},
+		name:                "codex",
+		displayName:         "Codex CLI",
+		universal:           true,
+		skillsDir:           ".agents/skills",
+		globalSkillsDir:     "$CODEX_HOME/skills",
+		detectPaths:         []string{"$CODEX_HOME"},
+		configSignals:       []string{"codex.md", ".codex/config.toml"},
+		supportedKinds:      []asset.Kind{asset.KindSkill, asset.KindMCP},
+		mcpConfigPath:       ".codex/config.toml",
+		globalMCPConfigPath: "$CODEX_HOME/config.toml",
 	}}
 }
 
-// Codex is skills-only and uses the default universal BaseSystem behavior.
+// Codex is universal for skills and uses TOML config for MCP servers.
 
 func init() { Register(NewCodex()) }

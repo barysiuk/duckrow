@@ -36,7 +36,6 @@ is-symlink myproject/.claude/skills/claude-test
 
 # No other non-universal system dirs should be created
 dir-not-exists myproject/.cursor/skills
-dir-not-exists myproject/.goose/skills
 
 # Lock file
 exists myproject/duckrow.lock.json

@@ -311,11 +311,13 @@ When you run `duckrow mcp install`, duckrow writes the MCP entry into the config
 | System | Config File | Config Key |
 |--------|-------------|------------|
 | OpenCode | `opencode.json` / `opencode.jsonc` | `mcp` |
-| GitHub Copilot | `.vscode/mcp.json` | `servers` |
+| GitHub Copilot CLI | `.github/mcp.json` | `mcpServers` |
 | Cursor | `.cursor/mcp.json` | `mcpServers` |
 | Claude Code | `.mcp.json` | `mcpServers` |
+| Codex CLI | `.codex/config.toml` | `mcp_servers` |
+| Gemini CLI | `.gemini/settings.json` | `mcpServers` |
 
-Each system has its own JSON structure. duckrow handles the format differences — you only need to define the MCP once in the registry.
+Each system has its own config structure. duckrow handles the format differences — you only need to define the MCP once in the registry.
 
 ### Example: mixed MCP registry
 
@@ -423,7 +425,7 @@ When an agent name is used (not a URL or GitHub shorthand), duckrow:
 1. Searches all configured registries for an agent with that name
 2. If found in exactly one registry, reads the `source` field
 3. Clones the source repo (at the pinned commit if set, or latest otherwise)
-4. Renders the agent for each agent-capable system (Claude Code, OpenCode, GitHub Copilot, Gemini CLI)
+4. Renders the agent for each agent-capable system (Claude Code, OpenCode, GitHub Copilot CLI, Gemini CLI)
 5. Writes the rendered files into each system's agents directory
 6. Records the commit in `duckrow.lock.json`
 

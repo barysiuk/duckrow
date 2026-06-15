@@ -2,8 +2,8 @@
 #
 # GitHub Copilot is a universal system. Skills go directly into
 # .agents/skills/<name> with no symlinks needed.
-# MCP configs go into .vscode/mcp.json under the "servers" key.
-# GitHub Copilot uses a custom format: stdio MCPs have "type": "stdio"
+# MCP configs go into .github/mcp.json under the "mcpServers" key.
+# GitHub Copilot CLI uses a custom format: stdio MCPs have "type": "local"
 # and "command" as a string (not an array).
 
 # --- Setup ---
@@ -37,7 +37,6 @@ file-contains myproject/.agents/skills/copilot-test/SKILL.md 'copilot-test'
 # No non-universal system dirs
 dir-not-exists myproject/.cursor/skills
 dir-not-exists myproject/.claude/skills
-dir-not-exists myproject/.goose/skills
 
 # Lock file
 exists myproject/duckrow.lock.json
@@ -70,24 +69,22 @@ exec duckrow skill uninstall copilot-test -d myproject
 exec duckrow mcp install my-db -d myproject --systems=github-copilot
 stdout 'MCP "my-db" installed successfully'
 
-# Config file at .vscode/mcp.json
-exists myproject/.vscode/mcp.json
+# Config file at .github/mcp.json
+exists myproject/.github/mcp.json
 
 # Verify GitHub Copilot-specific format:
-#   - top-level key is "servers" (not "mcpServers" or "mcp")
-#   - stdio type is "stdio" (not "local")
+#   - top-level key is "mcpServers"
+#   - stdio type is "local"
 #   - command is a string "duckrow" (not an array)
-file-contains myproject/.vscode/mcp.json '"servers"'
-file-contains myproject/.vscode/mcp.json '"my-db"'
-# hujson may align values, so check "stdio" and "command" separately
-file-contains myproject/.vscode/mcp.json '"stdio"'
-file-contains myproject/.vscode/mcp.json '"command"'
-file-contains myproject/.vscode/mcp.json '"duckrow"'
+file-contains myproject/.github/mcp.json '"mcpServers"'
+file-contains myproject/.github/mcp.json '"my-db"'
+file-contains myproject/.github/mcp.json '"local"'
+file-contains myproject/.github/mcp.json '"command"'
+file-contains myproject/.github/mcp.json '"duckrow"'
 
 # Verify env wrapping args
-file-contains myproject/.vscode/mcp.json '"env"'
-file-contains myproject/.vscode/mcp.json '"--mcp"'
-file-contains myproject/.vscode/mcp.json '"psql"'
+file-contains myproject/.github/mcp.json '"--mcp"'
+file-contains myproject/.github/mcp.json '"psql"'
 
 # Lock file has MCP entry (systems not stored in lock file)
 file-contains myproject/duckrow.lock.json '"kind": "mcp"'
@@ -95,15 +92,15 @@ file-contains myproject/duckrow.lock.json '"name": "my-db"'
 file-contains myproject/duckrow.lock.json 'DB_HOST'
 
 # Delete config file to simulate fresh checkout (lock file preserved)
-exec rm -f myproject/.vscode/mcp.json
+exec rm -f myproject/.github/mcp.json
 
 # Sync restores MCP config with correct Copilot format
 exec duckrow mcp sync -d myproject --force
 stdout 'Installed: my-db'
-exists myproject/.vscode/mcp.json
-file-contains myproject/.vscode/mcp.json '"stdio"'
-file-contains myproject/.vscode/mcp.json '"duckrow"'
-file-contains myproject/.vscode/mcp.json '"my-db"'
+exists myproject/.github/mcp.json
+file-contains myproject/.github/mcp.json '"local"'
+file-contains myproject/.github/mcp.json '"duckrow"'
+file-contains myproject/.github/mcp.json '"my-db"'
 
 # === REMOTE MCP ===
 
@@ -112,9 +109,9 @@ exec duckrow mcp install analytics -d myproject --systems=github-copilot --force
 stdout 'MCP "analytics" installed successfully'
 
 # Remote entry should have type + url
-file-contains myproject/.vscode/mcp.json '"analytics"'
-file-contains myproject/.vscode/mcp.json '"http"'
-file-contains myproject/.vscode/mcp.json 'https://mcp.example.com/analytics'
+file-contains myproject/.github/mcp.json '"analytics"'
+file-contains myproject/.github/mcp.json '"http"'
+file-contains myproject/.github/mcp.json 'https://mcp.example.com/analytics'
 
 -- skill-md --
 ---

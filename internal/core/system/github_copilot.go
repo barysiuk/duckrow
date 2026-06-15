@@ -15,19 +15,19 @@ type GitHubCopilot struct {
 func NewGitHubCopilot() *GitHubCopilot {
 	return &GitHubCopilot{BaseSystem{
 		name:                "github-copilot",
-		displayName:         "GitHub Copilot",
+		displayName:         "GitHub Copilot CLI",
 		universal:           true,
 		skillsDir:           ".agents/skills",
 		altSkillsDirs:       []string{".github/skills"},
 		agentsDir:           ".github/agents",
-		globalSkillsDir:     "~/.copilot/skills",
-		globalAgentsDir:     "~/.copilot/agents",
-		detectPaths:         []string{"~/.copilot"},
-		configSignals:       []string{".github/copilot-instructions.md", ".vscode/mcp.json"},
+		globalSkillsDir:     "$COPILOT_HOME/skills",
+		globalAgentsDir:     "$COPILOT_HOME/agents",
+		detectPaths:         []string{"$COPILOT_HOME"},
+		configSignals:       []string{".github/copilot-instructions.md", ".github/mcp.json"},
 		supportedKinds:      []asset.Kind{asset.KindSkill, asset.KindMCP, asset.KindAgent},
-		mcpConfigPath:       ".vscode/mcp.json",
-		globalMCPConfigPath: "$XDG_CONFIG/Code/User/mcp.json",
-		mcpConfigKey:        "servers",
+		mcpConfigPath:       ".github/mcp.json",
+		globalMCPConfigPath: "$COPILOT_HOME/mcp-config.json",
+		mcpConfigKey:        "mcpServers",
 		mcpConfigFormat:     "jsonc",
 	}}
 }
@@ -68,7 +68,7 @@ func (g *GitHubCopilot) installMCPCopilot(a asset.Asset, projectDir string, opts
 
 	var mcpValueJSON string
 	if meta.IsStdio() {
-		// GitHub Copilot: { "type": "stdio", "command": "duckrow", "args": [...] }
+		// GitHub Copilot CLI: { "type": "local", "command": "duckrow", "args": [...] }
 		wrapperArgs := []string{"env", "--mcp", a.Name, "--"}
 		if opts.Global {
 			wrapperArgs = []string{"env", "--global", "--mcp", a.Name, "--"}
@@ -77,9 +77,10 @@ func (g *GitHubCopilot) installMCPCopilot(a asset.Asset, projectDir string, opts
 		wrapperArgs = append(wrapperArgs, meta.Args...)
 
 		m := map[string]interface{}{
-			"type":    "stdio",
+			"type":    "local",
 			"command": "duckrow",
 			"args":    wrapperArgs,
+			"tools":   []string{"*"},
 		}
 		data, _ := json.MarshalIndent(m, "\t\t", "\t")
 		mcpValueJSON = string(data)
@@ -89,8 +90,9 @@ func (g *GitHubCopilot) installMCPCopilot(a asset.Asset, projectDir string, opts
 			mcpType = "http"
 		}
 		m := map[string]interface{}{
-			"type": mcpType,
-			"url":  meta.URL,
+			"type":  mcpType,
+			"url":   meta.URL,
+			"tools": []string{"*"},
 		}
 		data, _ := json.MarshalIndent(m, "\t\t", "\t")
 		mcpValueJSON = string(data)

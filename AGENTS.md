@@ -86,8 +86,8 @@ Custom testscript commands available:
 
 ## Key Concepts
 
-- **Universal systems** (OpenCode, Codex, Gemini CLI, GitHub Copilot) share `.agents/skills/`
-- **Non-universal systems** (Cursor, Claude Code, Goose) get symlinks from their own skills dir to `.agents/skills/`
+- **Universal systems** (OpenCode, Codex CLI, Gemini CLI, GitHub Copilot CLI) share `.agents/skills/`
+- **Non-universal systems** (Cursor, Claude Code) get symlinks from their own skills dir to `.agents/skills/`
 - **Skills** are directories containing a `SKILL.md` file with YAML frontmatter
 - **MCP servers** are config entries written into system-specific config files
 - **Registries** are git repos with a `duckrow.json` manifest listing available skills, MCPs, and agents

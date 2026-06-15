@@ -9,13 +9,13 @@ import (
 )
 
 func TestSystemRegistry(t *testing.T) {
-	// All 7 systems should be registered via init().
+	// All supported systems should be registered via init().
 	all := All()
-	if len(all) != 7 {
-		t.Fatalf("expected 7 systems, got %d", len(all))
+	if len(all) != 6 {
+		t.Fatalf("expected 6 systems, got %d", len(all))
 	}
 
-	expected := []string{"opencode", "claude-code", "cursor", "codex", "gemini-cli", "github-copilot", "goose"}
+	expected := []string{"opencode", "claude-code", "cursor", "codex", "gemini-cli", "github-copilot"}
 	names := make(map[string]bool)
 	for _, s := range all {
 		names[s.Name()] = true
@@ -90,14 +90,13 @@ func TestNonUniversalSystems(t *testing.T) {
 
 func TestSupporting(t *testing.T) {
 	skillSystems := Supporting(asset.KindSkill)
-	if len(skillSystems) != 7 {
-		t.Errorf("expected 7 systems supporting skills, got %d", len(skillSystems))
+	if len(skillSystems) != 6 {
+		t.Errorf("expected 6 systems supporting skills, got %d", len(skillSystems))
 	}
 
 	mcpSystems := Supporting(asset.KindMCP)
-	// OpenCode, Claude Code, Cursor, GitHub Copilot = 4.
-	if len(mcpSystems) != 4 {
-		t.Errorf("expected 4 systems supporting MCP, got %d", len(mcpSystems))
+	if len(mcpSystems) != 6 {
+		t.Errorf("expected 6 systems supporting MCP, got %d", len(mcpSystems))
 	}
 }
 
@@ -112,10 +111,9 @@ func TestSystemFields(t *testing.T) {
 		{"opencode", "OpenCode", true, ".agents/skills", true},
 		{"claude-code", "Claude Code", false, ".claude/skills", true},
 		{"cursor", "Cursor", false, ".cursor/skills", true},
-		{"codex", "Codex", true, ".agents/skills", false},
-		{"gemini-cli", "Gemini CLI", true, ".agents/skills", false},
-		{"github-copilot", "GitHub Copilot", true, ".agents/skills", true},
-		{"goose", "Goose", false, ".goose/skills", false},
+		{"codex", "Codex CLI", true, ".agents/skills", true},
+		{"gemini-cli", "Gemini CLI", true, ".agents/skills", true},
+		{"github-copilot", "GitHub Copilot CLI", true, ".agents/skills", true},
 	}
 
 	for _, tt := range tests {

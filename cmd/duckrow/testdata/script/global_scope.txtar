@@ -25,10 +25,6 @@ stderr 'mutually exclusive'
 ! exec duckrow mcp install nexus --global
 stderr 'no compatible systems detected'
 
-# Unset env-backed paths are not considered safe global targets.
-! exec duckrow skill install https://github.com/test-owner/global-skill --global --systems codex
-stderr 'global skill'
-
 # Explicit global MCP install writes user-level config and global state only.
 exec duckrow mcp install nexus --global --systems opencode --json
 stdout '"global": true'

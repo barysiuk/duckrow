@@ -1,0 +1,34 @@
+# Test machine-readable system detection.
+
+mkdir project
+
+# No detected systems should return an empty list, not an error.
+exec duckrow systems list --global --kind mcp --json
+stdout '"action": "systems.list"'
+stdout '"systems": \[]'
+
+# Global detection returns installed/configured systems only.
+mkdir .config/opencode
+mkdir .claude
+mkdir .codex
+mkdir .gemini
+mkdir .copilot
+exec duckrow systems list --global --kind mcp --json
+stdout '"name": "opencode"'
+stdout '"name": "claude-code"'
+stdout '"name": "codex"'
+stdout '"name": "gemini-cli"'
+stdout '"name": "github-copilot"'
+stdout '"mcpConfig"'
+! stdout '"name": "cursor"'
+! stdout '"name": "goose"'
+
+# Project detection includes project-active systems.
+mkdir project/.cursor
+exec duckrow systems list -d project --kind mcp --json
+stdout '"name": "cursor"'
+stdout '"active": true'
+
+# Scope flags are mutually exclusive.
+! exec duckrow systems list --global --dir project --json
+stderr 'mutually exclusive'

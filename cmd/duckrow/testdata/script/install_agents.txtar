@@ -36,8 +36,6 @@ is-symlink myproject/.cursor/skills/agent-test
 exists myproject/.claude/skills/agent-test
 is-symlink myproject/.claude/skills/agent-test
 
-# No goose dir should be created
-dir-not-exists myproject/.goose/skills
 
 # Clean up
 exec duckrow skill uninstall agent-test -d myproject

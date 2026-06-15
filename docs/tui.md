@@ -73,11 +73,11 @@ The install picker is context-aware: pressing `i` from the **Skills** tab shows 
 
 **Skill install wizard:** after selecting a skill, a system selection step appears if non-universal systems are detected. Use `space`/`x` to toggle systems, `a` to select all/none, and `enter` to proceed with installation.
 
-**Agent install wizard:** after selecting an agent, a system selection step appears for choosing which agent-capable systems to target (Claude Code, OpenCode, GitHub Copilot, Gemini CLI). Use `space`/`x` to toggle systems, `a` to select all/none, and `enter` to proceed with installation.
+**Agent install wizard:** after selecting an agent, a system selection step appears for choosing which agent-capable systems to target (Claude Code, OpenCode, GitHub Copilot CLI, Gemini CLI). Use `space`/`x` to toggle systems, `a` to select all/none, and `enter` to proceed with installation.
 
 **MCP install wizard:** selecting an MCP opens a multi-step wizard:
 
-1. **System selection** — choose which MCP-capable systems to configure (OpenCode, Claude Code, Cursor, GitHub Copilot). Detected systems are pre-selected; toggle with `space`/`x`.
+1. **System selection** — choose which MCP-capable systems to configure (OpenCode, Claude Code, Cursor, Codex CLI, Gemini CLI, GitHub Copilot CLI). Detected systems are pre-selected; toggle with `space`/`x`.
 2. **Preview** — shows the MCP details and the status of any required environment variables (already set, missing, etc.)
 3. **Env var entry** — if required env vars are missing, you are prompted to enter each value one at a time. After entering a value, choose whether to save it to the **project** `.env.duckrow` or to the **global** `~/.duckrow/.env.duckrow`.
 4. **Install** — duckrow writes the MCP config into each system's config file and updates the lock file.
