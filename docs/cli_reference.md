@@ -697,6 +697,10 @@ duckrow registry add https://github.com/acme/skill-registry.git --json
 
 The repository must contain a `duckrow.json` manifest at its root.
 
+Adding the exact same registry URL again exits successfully and does not add a
+duplicate config entry. Duckrow refreshes/replaces the local registry clone and
+reports `Updated registry`; JSON output returns registry status `updated`.
+
 ### registry list
 
 List all configured registries.

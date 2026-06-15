@@ -515,6 +515,10 @@ duckrow registry add git@github.com:acme/skill-registry.git
 
 duckrow clones the repository to `~/.duckrow/registries/` and parses the manifest. The registry name comes from the `name` field in `duckrow.json`.
 
+Adding the exact same registry URL again is idempotent for config: duckrow exits
+successfully, does not add a duplicate entry, refreshes/replaces the local clone,
+and reports `Updated registry`.
+
 ### Listing registries
 
 ```bash
