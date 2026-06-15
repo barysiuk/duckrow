@@ -188,6 +188,7 @@ Status fields:
 ```bash
 duckrow skill list --json
 duckrow mcp list --json
+duckrow mcp list --global --json
 duckrow agent list --json
 ```
 
@@ -217,6 +218,21 @@ MCP list example:
     "registry": "my-org",
     "configHash": "sha256:abc123...",
     "requiredEnv": ["DB_URL"]
+  }
+]
+```
+
+Global MCP list example:
+
+```json
+[
+  {
+    "kind": "mcp",
+    "name": "nexus",
+    "registry": "global-mcps",
+    "systems": ["opencode"],
+    "configHash": "sha256:abc123...",
+    "requiredEnv": ["NEXUS_TOKEN"]
   }
 ]
 ```
@@ -339,6 +355,9 @@ arrays of registry objects:
 
 `registry add`, `registry refresh <name>`, and `registry remove` return result
 objects with a `registries` array.
+
+Adding the exact same registry URL again exits successfully and returns registry
+status `updated` instead of adding a duplicate config entry.
 
 Registry fields:
 
