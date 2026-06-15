@@ -22,7 +22,7 @@ func TestLoadAgents(t *testing.T) {
 		names[a.Name] = true
 	}
 
-	expected := []string{"opencode", "claude-code", "cursor", "codex", "goose", "gemini-cli"}
+	expected := []string{"opencode", "claude-code", "cursor", "codex", "gemini-cli", "github-copilot"}
 	for _, name := range expected {
 		if !names[name] {
 			t.Errorf("expected agent %q not found", name)
@@ -130,7 +130,7 @@ func TestResolveAgentsByNames_SingleAgent(t *testing.T) {
 func TestResolveAgentsByNames_MultipleAgents(t *testing.T) {
 	agents, _ := LoadAgents()
 
-	resolved, err := ResolveAgentsByNames(agents, []string{"cursor", "claude-code", "goose"})
+	resolved, err := ResolveAgentsByNames(agents, []string{"cursor", "claude-code", "opencode"})
 	if err != nil {
 		t.Fatalf("ResolveAgentsByNames() error: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestResolveAgentsByNames_MultipleAgents(t *testing.T) {
 	for _, a := range resolved {
 		names[a.Name] = true
 	}
-	for _, want := range []string{"cursor", "claude-code", "goose"} {
+	for _, want := range []string{"cursor", "claude-code", "opencode"} {
 		if !names[want] {
 			t.Errorf("expected agent %q in result", want)
 		}
@@ -273,9 +273,8 @@ func TestGetMCPCapableAgents(t *testing.T) {
 
 	capable := GetMCPCapableAgents(agents)
 
-	// Expect exactly 4 MCP-capable agents: opencode, claude-code, cursor, github-copilot.
-	if len(capable) != 4 {
-		t.Fatalf("len(capable) = %d, want 4", len(capable))
+	if len(capable) != 6 {
+		t.Fatalf("len(capable) = %d, want 6", len(capable))
 	}
 
 	names := make(map[string]bool)
@@ -284,12 +283,12 @@ func TestGetMCPCapableAgents(t *testing.T) {
 		if a.MCPConfigPath == "" {
 			t.Errorf("MCP-capable agent %q has empty MCPConfigPath", a.Name)
 		}
-		if a.MCPConfigKey == "" {
+		if a.Name != "codex" && a.MCPConfigKey == "" {
 			t.Errorf("MCP-capable agent %q has empty MCPConfigKey", a.Name)
 		}
 	}
 
-	expected := []string{"opencode", "claude-code", "cursor", "github-copilot"}
+	expected := []string{"opencode", "claude-code", "cursor", "codex", "gemini-cli", "github-copilot"}
 	for _, name := range expected {
 		if !names[name] {
 			t.Errorf("expected MCP-capable agent %q not found", name)
@@ -307,7 +306,7 @@ func TestGetMCPCapableAgents_NonMCPAgentsExcluded(t *testing.T) {
 	}
 
 	// These agents should NOT be MCP-capable.
-	nonMCP := []string{"codex", "gemini-cli", "goose", "windsurf", "cline"}
+	nonMCP := []string{"goose", "windsurf", "cline"}
 	for _, name := range nonMCP {
 		if capableNames[name] {
 			t.Errorf("agent %q should not be MCP-capable", name)
@@ -462,7 +461,9 @@ func TestLoadAgents_MCPFields(t *testing.T) {
 		"opencode":       {configPath: "opencode.json", configPathAlt: "opencode.jsonc", configKey: "mcp"},
 		"claude-code":    {configPath: ".mcp.json", configKey: "mcpServers"},
 		"cursor":         {configPath: ".cursor/mcp.json", configKey: "mcpServers"},
-		"github-copilot": {configPath: ".vscode/mcp.json", configKey: "servers"},
+		"codex":          {configPath: ".codex/config.toml"},
+		"gemini-cli":     {configPath: ".gemini/settings.json", configKey: "mcpServers"},
+		"github-copilot": {configPath: ".github/mcp.json", configKey: "mcpServers"},
 	}
 
 	for _, a := range agents {

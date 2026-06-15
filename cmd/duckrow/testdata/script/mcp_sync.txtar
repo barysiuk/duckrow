@@ -23,7 +23,9 @@ file-contains myproject/duckrow.lock.json '"name": "simple-mcp"'
 rm myproject/.cursor/mcp.json
 rm myproject/.mcp.json
 rm myproject/opencode.json
-rm myproject/.vscode/mcp.json
+rm myproject/.github/mcp.json
+rm myproject/.codex/config.toml
+rm myproject/.gemini/settings.json
 
 # Sync should restore MCP configs from lock file
 exec duckrow mcp sync -d myproject
@@ -40,7 +42,9 @@ file-contains myproject/.cursor/mcp.json 'simple-mcp'
 rm myproject/.cursor/mcp.json
 rm myproject/.mcp.json
 rm myproject/opencode.json
-rm myproject/.vscode/mcp.json
+rm myproject/.github/mcp.json
+rm myproject/.codex/config.toml
+rm myproject/.gemini/settings.json
 
 exec duckrow mcp sync -d myproject --dry-run
 stdout 'install: my-db'

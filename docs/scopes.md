@@ -87,10 +87,9 @@ Duckrow uses system-specific user-level locations in global scope.
 | OpenCode | `$XDG_CONFIG_HOME/opencode/skills` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `.jsonc` | `$XDG_CONFIG_HOME/opencode/agents` |
 | Claude Code | `~/.claude/skills` | `~/.claude/.mcp.json` | `~/.claude/agents` |
 | Cursor | `~/.cursor/skills` | `~/.cursor/mcp.json` | - |
-| GitHub Copilot | `~/.copilot/skills` | `$XDG_CONFIG_HOME/Code/User/mcp.json` | `~/.copilot/agents` |
-| Codex | `$CODEX_HOME/skills` | - | - |
-| Gemini CLI | `~/.gemini/skills` | - | `~/.gemini/agents` |
-| Goose | `$XDG_CONFIG_HOME/goose/skills` | - | - |
+| GitHub Copilot CLI | `$COPILOT_HOME/skills` or `~/.copilot/skills` | `$COPILOT_HOME/mcp-config.json` or `~/.copilot/mcp-config.json` | `$COPILOT_HOME/agents` or `~/.copilot/agents` |
+| Codex CLI | `$CODEX_HOME/skills` or `~/.codex/skills` | `$CODEX_HOME/config.toml` or `~/.codex/config.toml` | - |
+| Gemini CLI | `~/.gemini/skills` | `~/.gemini/settings.json` | `~/.gemini/agents` |
 
 ## MCP Runtime Env
 

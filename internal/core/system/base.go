@@ -801,6 +801,22 @@ func expandPath(p string) string {
 		}
 		p = strings.ReplaceAll(p, "$XDG_CONFIG", xdgConfig)
 	}
+	if strings.Contains(p, "$CODEX_HOME") {
+		codexHome := os.Getenv("CODEX_HOME")
+		if codexHome == "" {
+			home, _ := os.UserHomeDir()
+			codexHome = filepath.Join(home, ".codex")
+		}
+		p = strings.ReplaceAll(p, "$CODEX_HOME", codexHome)
+	}
+	if strings.Contains(p, "$COPILOT_HOME") {
+		copilotHome := os.Getenv("COPILOT_HOME")
+		if copilotHome == "" {
+			home, _ := os.UserHomeDir()
+			copilotHome = filepath.Join(home, ".copilot")
+		}
+		p = strings.ReplaceAll(p, "$COPILOT_HOME", copilotHome)
+	}
 
 	// Handle other env vars.
 	if strings.Contains(p, "$") {
@@ -831,7 +847,7 @@ func isSafeGlobalPath(p string) bool {
 	if strings.Contains(p, "$") {
 		missing := false
 		_ = os.Expand(p, func(key string) string {
-			if key == "XDG_CONFIG" {
+			if key == "XDG_CONFIG" || key == "CODEX_HOME" || key == "COPILOT_HOME" {
 				return ""
 			}
 			if os.Getenv(key) == "" {

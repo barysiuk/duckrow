@@ -1,8 +1,8 @@
-# Full lifecycle test for Gemini CLI (universal, skills-only)
+# Full lifecycle test for Gemini CLI (universal, skills + MCP)
 #
 # Gemini CLI is a universal system. Skills go directly into
 # .agents/skills/<name> with no symlinks needed.
-# Gemini CLI does not support MCP configurations.
+# MCP configs go into .gemini/settings.json under the "mcpServers" key.
 
 # --- Setup ---
 
@@ -30,7 +30,6 @@ file-contains myproject/.agents/skills/gemini-test/SKILL.md 'gemini-test'
 # No non-universal system dirs
 dir-not-exists myproject/.cursor/skills
 dir-not-exists myproject/.claude/skills
-dir-not-exists myproject/.goose/skills
 
 # Lock file
 exists myproject/duckrow.lock.json
@@ -57,13 +56,24 @@ exists myproject/.agents/skills/gemini-test/SKILL.md
 # Clean up
 exec duckrow skill uninstall gemini-test -d myproject
 
-# === MCP NOT SUPPORTED ===
+# === MCP LIFECYCLE ===
 
-# Gemini CLI does not support MCP; installing with --systems=gemini-cli should fail
-setup-mcp-registry mcp-registry my-mcps my-db:psql
+# Gemini CLI stores MCPs in settings.json.
+setup-mcp-registry mcp-registry my-mcps my-db:psql:DB_HOST analytics:remote:https://mcp.example.com/analytics:http
 exec duckrow registry add mcp-registry
-! exec duckrow mcp install my-db -d myproject --systems=gemini-cli
-stderr 'none of the specified systems support MCP'
+exec duckrow mcp install my-db -d myproject --systems=gemini-cli
+stdout 'MCP "my-db" installed successfully'
+exists myproject/.gemini/settings.json
+file-contains myproject/.gemini/settings.json '"mcpServers"'
+file-contains myproject/.gemini/settings.json '"my-db"'
+file-contains myproject/.gemini/settings.json '"command": "duckrow"'
+file-contains myproject/.gemini/settings.json '"--mcp"'
+file-contains myproject/.gemini/settings.json '"psql"'
+
+exec duckrow mcp install analytics -d myproject --systems=gemini-cli --force
+file-contains myproject/.gemini/settings.json '"analytics"'
+file-contains myproject/.gemini/settings.json '"httpUrl"'
+file-contains myproject/.gemini/settings.json 'https://mcp.example.com/analytics'
 
 -- skill-md --
 ---

@@ -119,12 +119,11 @@ duckrow detects which systems you use and installs skills to the right directori
 | System | Skills Directory | Type | MCP Config | Agents Directory |
 |--------|-----------------|------|------------|------------------|
 | OpenCode | `.agents/skills/` | Universal | `opencode.json` / `opencode.jsonc` | `.opencode/agents/` |
-| Codex | `.agents/skills/` | Universal | — | — |
-| Gemini CLI | `.agents/skills/` | Universal | — | `.gemini/agents/` |
-| GitHub Copilot | `.agents/skills/` | Universal | `.vscode/mcp.json` | `.github/agents/` |
+| Codex CLI | `.agents/skills/` | Universal | `.codex/config.toml` | — |
+| Gemini CLI | `.agents/skills/` | Universal | `.gemini/settings.json` | `.gemini/agents/` |
+| GitHub Copilot CLI | `.agents/skills/` | Universal | `.github/mcp.json` | `.github/agents/` |
 | Claude Code | `.claude/skills/` | Symlinked | `.mcp.json` | `.claude/agents/` |
 | Cursor | `.cursor/skills/` | Symlinked | `.cursor/mcp.json` | — |
-| Goose | `.goose/skills/` | Symlinked | — | — |
 
 **Universal** systems share `.agents/skills/` — the skill is written there once.
 

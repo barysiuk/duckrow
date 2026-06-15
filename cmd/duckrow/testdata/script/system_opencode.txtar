@@ -37,7 +37,6 @@ file-contains myproject/.agents/skills/opencode-test/SKILL.md 'opencode-test'
 # No non-universal system dirs should be created
 dir-not-exists myproject/.cursor/skills
 dir-not-exists myproject/.claude/skills
-dir-not-exists myproject/.goose/skills
 
 # Lock file
 exists myproject/duckrow.lock.json

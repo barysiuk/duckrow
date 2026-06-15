@@ -1,8 +1,8 @@
-# Full lifecycle test for Codex (universal, skills-only)
+# Full lifecycle test for Codex (universal, skills + MCP)
 #
 # Codex is a universal system. Skills go directly into
 # .agents/skills/<name> with no symlinks needed.
-# Codex does not support MCP configurations.
+# MCP configs go into .codex/config.toml.
 
 # --- Setup ---
 
@@ -30,7 +30,6 @@ file-contains myproject/.agents/skills/codex-test/SKILL.md 'codex-test'
 # No non-universal system dirs
 dir-not-exists myproject/.cursor/skills
 dir-not-exists myproject/.claude/skills
-dir-not-exists myproject/.goose/skills
 
 # Lock file
 exists myproject/duckrow.lock.json
@@ -57,13 +56,22 @@ exists myproject/.agents/skills/codex-test/SKILL.md
 # Clean up
 exec duckrow skill uninstall codex-test -d myproject
 
-# === MCP NOT SUPPORTED ===
+# === MCP LIFECYCLE ===
 
-# Codex does not support MCP; installing with --systems=codex should fail
-setup-mcp-registry mcp-registry my-mcps my-db:psql
+# Codex stores MCPs as TOML tables.
+setup-mcp-registry mcp-registry my-mcps my-db:psql:DB_HOST analytics:remote:https://mcp.example.com/analytics:http
 exec duckrow registry add mcp-registry
-! exec duckrow mcp install my-db -d myproject --systems=codex
-stderr 'none of the specified systems support MCP'
+exec duckrow mcp install my-db -d myproject --systems=codex
+stdout 'MCP "my-db" installed successfully'
+exists myproject/.codex/config.toml
+file-contains myproject/.codex/config.toml '[mcp_servers.my-db]'
+file-contains myproject/.codex/config.toml 'command = "duckrow"'
+file-contains myproject/.codex/config.toml '"--mcp"'
+file-contains myproject/.codex/config.toml '"psql"'
+
+exec duckrow mcp install analytics -d myproject --systems=codex --force
+file-contains myproject/.codex/config.toml '[mcp_servers.analytics]'
+file-contains myproject/.codex/config.toml 'url = "https://mcp.example.com/analytics"'
 
 -- skill-md --
 ---
