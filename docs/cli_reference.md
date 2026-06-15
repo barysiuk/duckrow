@@ -2,6 +2,8 @@
 
 Complete reference for all duckrow CLI commands.
 
+For project-local versus user-global behavior, see [Local and Global Scopes](scopes.md).
+
 For machine-readable output, see [JSON Output Reference](json_reference.md).
 User-facing non-interactive commands support `--json` unless noted otherwise.
 
@@ -153,6 +155,7 @@ duckrow skill install go-review --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target project directory |
+| `--global` | - | bool | false | Target user/global system locations |
 | `--registry` | `-r` | string | - | Registry to search (disambiguates duplicates) |
 | `--internal` | - | bool | false | Include internal skills |
 | `--systems` | - | string | - | Comma-separated system names for symlinks |
@@ -187,6 +190,7 @@ duckrow skill uninstall go-review --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | Target user/global system locations |
 | `--all` | - | bool | false | Remove all installed skills |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
 | `--json` | - | bool | false | Output as JSON |
@@ -209,6 +213,7 @@ duckrow skill list --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | List user/global installations |
 | `--json` | - | bool | false | Output as JSON |
 
 ### skill outdated
@@ -292,6 +297,7 @@ duckrow skill sync --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | Sync user/global installations |
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--force` | - | bool | false | Overwrite existing |
 | `--systems` | - | string | - | Comma-separated system names for skill symlinks |
@@ -332,6 +338,7 @@ duckrow mcp install internal-db --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target project directory |
+| `--global` | - | bool | false | Target user/global system locations |
 | `--registry` | `-r` | string | - | Registry to search (disambiguates duplicates) |
 | `--systems` | - | string | - | Comma-separated system names to target |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
@@ -388,6 +395,7 @@ duckrow mcp uninstall internal-db --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | Target user/global system locations |
 | `--all` | - | bool | false | Remove all installed MCPs |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
 | `--json` | - | bool | false | Output as JSON |
@@ -410,6 +418,7 @@ duckrow mcp list --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | List user/global installations |
 | `--json` | - | bool | false | Output as JSON |
 
 ### mcp sync
@@ -436,6 +445,7 @@ duckrow mcp sync --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | Sync user/global installations |
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--force` | - | bool | false | Overwrite existing MCP entries in system config files |
 | `--systems` | - | string | - | Comma-separated system names to target |
@@ -479,6 +489,7 @@ duckrow agent install deploy-specialist --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target project directory |
+| `--global` | - | bool | false | Target user/global system locations |
 | `--registry` | `-r` | string | - | Registry to search (disambiguates duplicates) |
 | `--systems` | - | string | - | Comma-separated system names to target |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
@@ -512,6 +523,7 @@ duckrow agent uninstall deploy-specialist --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | Target user/global system locations |
 | `--all` | - | bool | false | Remove all installed agents |
 | `--no-lock` | - | bool | false | Skip writing to lock file |
 | `--json` | - | bool | false | Output as JSON |
@@ -534,6 +546,7 @@ duckrow agent list --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | List user/global installations |
 | `--json` | - | bool | false | Output as JSON |
 
 ### agent outdated
@@ -617,6 +630,7 @@ duckrow agent sync --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | Sync user/global installations |
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--force` | - | bool | false | Overwrite existing |
 | `--systems` | - | string | - | Comma-separated system names to target |
@@ -653,6 +667,7 @@ duckrow sync --json
 | Flag | Short | Type | Default | Description |
 |------|-------|------|---------|-------------|
 | `--dir` | `-d` | string | Current directory | Target directory |
+| `--global` | - | bool | false | Sync user/global installations |
 | `--dry-run` | - | bool | false | Show what would be done without making changes |
 | `--systems` | - | string | - | Comma-separated system names for skill symlinks |
 | `--force` | - | bool | false | Overwrite existing MCP entries in system config files |

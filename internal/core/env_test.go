@@ -198,6 +198,36 @@ func TestEnvResolver_FallsBackToGlobal(t *testing.T) {
 	}
 }
 
+func TestEnvResolver_EmptyProjectDirSkipsProjectEnv(t *testing.T) {
+	workDir := t.TempDir()
+	globalDir := t.TempDir()
+
+	oldWd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(workDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldWd) })
+
+	if err := os.WriteFile(filepath.Join(workDir, ".env.duckrow"), []byte("TEST_VAR=from-cwd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(globalDir, ".env.duckrow"), []byte("TEST_VAR=from-global\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	resolver := NewEnvResolver("", globalDir)
+	resolved, missing := resolver.ResolveEnv([]string{"TEST_VAR"})
+	if len(missing) != 0 {
+		t.Fatalf("missing = %v, want empty", missing)
+	}
+	if resolved["TEST_VAR"] != "from-global" {
+		t.Fatalf("TEST_VAR = %q, want from-global", resolved["TEST_VAR"])
+	}
+}
+
 func TestEnvResolver_ReportsMissing(t *testing.T) {
 	projectDir := t.TempDir()
 	globalDir := t.TempDir()

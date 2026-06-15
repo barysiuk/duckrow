@@ -47,7 +47,10 @@ func (r *EnvResolver) ResolveEnv(requiredVars []string) (map[string]string, []st
 
 	// Load env files.
 	globalEnv := parseEnvFile(filepath.Join(r.globalDir, envFileName))
-	projectEnv := parseEnvFile(filepath.Join(r.projectDir, envFileName))
+	projectEnv := map[string]string(nil)
+	if r.projectDir != "" {
+		projectEnv = parseEnvFile(filepath.Join(r.projectDir, envFileName))
+	}
 
 	resolved := make(map[string]string, len(requiredVars))
 	var missing []string
@@ -163,7 +166,10 @@ func (r *EnvResolver) ResolveEnvWithSource(requiredVars []string) []ResolvedEnvV
 
 	// Load env files.
 	globalEnv := parseEnvFile(filepath.Join(r.globalDir, envFileName))
-	projectEnv := parseEnvFile(filepath.Join(r.projectDir, envFileName))
+	projectEnv := map[string]string(nil)
+	if r.projectDir != "" {
+		projectEnv = parseEnvFile(filepath.Join(r.projectDir, envFileName))
+	}
 
 	results := make([]ResolvedEnvVar, len(requiredVars))
 	for i, name := range requiredVars {

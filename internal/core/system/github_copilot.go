@@ -14,19 +14,21 @@ type GitHubCopilot struct {
 // NewGitHubCopilot creates a configured GitHub Copilot system.
 func NewGitHubCopilot() *GitHubCopilot {
 	return &GitHubCopilot{BaseSystem{
-		name:            "github-copilot",
-		displayName:     "GitHub Copilot",
-		universal:       true,
-		skillsDir:       ".agents/skills",
-		altSkillsDirs:   []string{".github/skills"},
-		agentsDir:       ".github/agents",
-		globalSkillsDir: "~/.copilot/skills",
-		detectPaths:     []string{"~/.copilot"},
-		configSignals:   []string{".github/copilot-instructions.md", ".vscode/mcp.json"},
-		supportedKinds:  []asset.Kind{asset.KindSkill, asset.KindMCP, asset.KindAgent},
-		mcpConfigPath:   ".vscode/mcp.json",
-		mcpConfigKey:    "servers",
-		mcpConfigFormat: "jsonc",
+		name:                "github-copilot",
+		displayName:         "GitHub Copilot",
+		universal:           true,
+		skillsDir:           ".agents/skills",
+		altSkillsDirs:       []string{".github/skills"},
+		agentsDir:           ".github/agents",
+		globalSkillsDir:     "~/.copilot/skills",
+		globalAgentsDir:     "~/.copilot/agents",
+		detectPaths:         []string{"~/.copilot"},
+		configSignals:       []string{".github/copilot-instructions.md", ".vscode/mcp.json"},
+		supportedKinds:      []asset.Kind{asset.KindSkill, asset.KindMCP, asset.KindAgent},
+		mcpConfigPath:       ".vscode/mcp.json",
+		globalMCPConfigPath: "$XDG_CONFIG/Code/User/mcp.json",
+		mcpConfigKey:        "servers",
+		mcpConfigFormat:     "jsonc",
 	}}
 }
 
@@ -44,7 +46,7 @@ func (g *GitHubCopilot) installMCPCopilot(a asset.Asset, projectDir string, opts
 		return nil
 	}
 
-	configPath := g.resolveMCPConfigPath(projectDir)
+	configPath := g.resolveMCPConfigPath(projectDir, opts.Global)
 
 	content, err := readConfigFile(configPath)
 	if err != nil {
@@ -68,6 +70,9 @@ func (g *GitHubCopilot) installMCPCopilot(a asset.Asset, projectDir string, opts
 	if meta.IsStdio() {
 		// GitHub Copilot: { "type": "stdio", "command": "duckrow", "args": [...] }
 		wrapperArgs := []string{"env", "--mcp", a.Name, "--"}
+		if opts.Global {
+			wrapperArgs = []string{"env", "--global", "--mcp", a.Name, "--"}
+		}
 		wrapperArgs = append(wrapperArgs, meta.Command)
 		wrapperArgs = append(wrapperArgs, meta.Args...)
 

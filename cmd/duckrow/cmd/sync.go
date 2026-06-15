@@ -23,9 +23,17 @@ Use duckrow skill outdated and duckrow skill update to move the lock file forwar
 This is equivalent to running duckrow skill sync, duckrow mcp sync, and duckrow agent sync in sequence.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := validateScopeFlags(cmd); err != nil {
+			return err
+		}
 		jsonOutput := wantsJSON(cmd)
+		global := isGlobalScope(cmd)
 		if !jsonOutput {
-			fmt.Fprintln(os.Stdout, "Syncing from duckrow.lock.json...")
+			if global {
+				fmt.Fprintln(os.Stdout, "Syncing from global.lock.json...")
+			} else {
+				fmt.Fprintln(os.Stdout, "Syncing from duckrow.lock.json...")
+			}
 			fmt.Fprintln(os.Stdout)
 		}
 
@@ -77,6 +85,7 @@ This is equivalent to running duckrow skill sync, duckrow mcp sync, and duckrow 
 				OK:          firstErr == nil,
 				Action:      "sync",
 				TargetDir:   targetDir,
+				Global:      global,
 				DryRun:      dryRun,
 				Counts:      counts,
 				Kinds:       kinds,
@@ -97,6 +106,7 @@ This is equivalent to running duckrow skill sync, duckrow mcp sync, and duckrow 
 
 func init() {
 	syncCmd.Flags().StringP("dir", "d", "", "Target directory (default: current directory)")
+	syncCmd.Flags().Bool("global", false, "Sync user/global installations")
 	syncCmd.Flags().Bool("dry-run", false, "Show what would be done without making changes")
 	syncCmd.Flags().Bool("force", false, "Overwrite existing MCP entries in agent config files")
 	addJSONFlag(syncCmd)

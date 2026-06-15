@@ -22,15 +22,18 @@ type BaseSystem struct {
 	altSkillsDirs   []string     // additional native skill directories
 	agentsDir       string       // project-relative agents directory (e.g., ".claude/agents")
 	globalSkillsDir string       // global skill directory (with ~ or $VAR)
+	globalAgentsDir string       // global agent directory (with ~ or $VAR)
 	detectPaths     []string     // files/dirs to check for global installation
 	configSignals   []string     // project files indicating active use
 	supportedKinds  []asset.Kind // asset kinds this system supports
 
 	// MCP config (for systems that support MCP)
-	mcpConfigPath    string // project-relative MCP config file
-	mcpConfigPathAlt string // alternative config path checked first
-	mcpConfigKey     string // JSON key in config (e.g., "mcpServers")
-	mcpConfigFormat  string // "jsonc" or "" (strict JSON)
+	mcpConfigPath          string // project-relative MCP config file
+	mcpConfigPathAlt       string // alternative config path checked first
+	globalMCPConfigPath    string // global MCP config file (with ~ or $VAR)
+	globalMCPConfigPathAlt string // alternative global config path checked first
+	mcpConfigKey           string // JSON key in config (e.g., "mcpServers")
+	mcpConfigFormat        string // "jsonc" or "" (strict JSON)
 }
 
 func (b *BaseSystem) Name() string        { return b.name }
@@ -87,8 +90,14 @@ func (b *BaseSystem) DetectionSignals() []string {
 func (b *BaseSystem) AssetDir(kind asset.Kind, projectDir string) string {
 	switch kind {
 	case asset.KindSkill:
+		if projectDir == "" {
+			return b.GlobalSkillsDir()
+		}
 		return filepath.Join(projectDir, b.skillsDir)
 	case asset.KindAgent:
+		if projectDir == "" {
+			return b.GlobalAgentsDir()
+		}
 		if b.agentsDir != "" {
 			return filepath.Join(projectDir, b.agentsDir)
 		}
@@ -107,6 +116,15 @@ func (b *BaseSystem) AltSkillsDirs() []string { return b.altSkillsDirs }
 // GlobalSkillsDir returns the resolved global skill directory path.
 func (b *BaseSystem) GlobalSkillsDir() string { return expandPath(b.globalSkillsDir) }
 
+// HasGlobalSkillDir reports whether the system has a safe global skill path.
+func (b *BaseSystem) HasGlobalSkillDir() bool { return isSafeGlobalPath(b.globalSkillsDir) }
+
+// GlobalAgentsDir returns the resolved global agent directory path.
+func (b *BaseSystem) GlobalAgentsDir() string { return expandPath(b.globalAgentsDir) }
+
+// HasGlobalAgentDir reports whether the system has a safe global agent path.
+func (b *BaseSystem) HasGlobalAgentDir() bool { return isSafeGlobalPath(b.globalAgentsDir) }
+
 // DetectPaths returns the global detection paths (expanded).
 func (b *BaseSystem) DetectPaths() []string {
 	result := make([]string, len(b.detectPaths))
@@ -121,6 +139,15 @@ func (b *BaseSystem) MCPConfigPath() string { return b.mcpConfigPath }
 
 // MCPConfigPathAlt returns the alternative project-relative MCP config file path.
 func (b *BaseSystem) MCPConfigPathAlt() string { return b.mcpConfigPathAlt }
+
+// GlobalMCPConfigPath returns the global MCP config path.
+func (b *BaseSystem) GlobalMCPConfigPath() string { return expandPath(b.globalMCPConfigPath) }
+
+// GlobalMCPConfigPathAlt returns the alternative global MCP config path.
+func (b *BaseSystem) GlobalMCPConfigPathAlt() string { return expandPath(b.globalMCPConfigPathAlt) }
+
+// HasGlobalMCPConfigPath reports whether the system has a safe global MCP path.
+func (b *BaseSystem) HasGlobalMCPConfigPath() bool { return isSafeGlobalPath(b.globalMCPConfigPath) }
 
 // MCPConfigKey returns the JSON key used for MCP entries.
 func (b *BaseSystem) MCPConfigKey() string { return b.mcpConfigKey }
@@ -171,7 +198,11 @@ func (b *BaseSystem) Scan(kind asset.Kind, projectDir string) ([]asset.Installed
 // Universal systems: files already in .agents/skills/, nothing extra needed.
 // Non-universal systems: create a symlink from their skillsDir to the
 // canonical location, falling back to a full copy if symlink fails.
-func (b *BaseSystem) installSkill(a asset.Asset, projectDir string, _ InstallOptions) error {
+func (b *BaseSystem) installSkill(a asset.Asset, projectDir string, opts InstallOptions) error {
+	if projectDir == "" {
+		return b.installGlobalSkill(a, opts)
+	}
+
 	if b.universal {
 		// Universal systems read from .agents/skills/ directly.
 		// The orchestrator handles copying to the canonical location.
@@ -208,8 +239,42 @@ func (b *BaseSystem) installSkill(a asset.Asset, projectDir string, _ InstallOpt
 	return nil
 }
 
+func (b *BaseSystem) installGlobalSkill(a asset.Asset, opts InstallOptions) error {
+	if !b.HasGlobalSkillDir() {
+		return fmt.Errorf("system %s does not support global skills", b.displayName)
+	}
+	if a.PreparedPath == "" {
+		return fmt.Errorf("skill %q has no prepared path", a.Name)
+	}
+
+	dst := filepath.Join(b.GlobalSkillsDir(), sanitizeName(a.Name))
+	if pathExists(dst) && !opts.Force {
+		return ErrAlreadyExists
+	}
+	_ = os.RemoveAll(dst)
+	if err := copyDirectory(a.PreparedPath, dst); err != nil {
+		return fmt.Errorf("copying global skill for %s: %w", b.displayName, err)
+	}
+	return nil
+}
+
 // removeSkill removes a skill from this system's skill directory.
 func (b *BaseSystem) removeSkill(name string, projectDir string) error {
+	if projectDir == "" {
+		if !b.HasGlobalSkillDir() {
+			return nil
+		}
+		path := filepath.Join(b.GlobalSkillsDir(), sanitizeName(name))
+		if !pathExists(path) {
+			return nil
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return fmt.Errorf("removing global skill %s for %s: %w", name, b.displayName, err)
+		}
+		cleanupEmptyDir(b.GlobalSkillsDir())
+		return nil
+	}
+
 	if b.universal {
 		// Universal systems: the orchestrator removes from .agents/skills/ directly.
 		return nil
@@ -234,6 +299,10 @@ func (b *BaseSystem) removeSkill(name string, projectDir string) error {
 
 // scanSkills finds skills installed for this system.
 func (b *BaseSystem) scanSkills(projectDir string) ([]asset.InstalledAsset, error) {
+	if projectDir == "" {
+		return b.scanGlobalSkills()
+	}
+
 	dirs := append([]string{b.skillsDir}, b.altSkillsDirs...)
 	seen := make(map[string]bool)
 	var result []asset.InstalledAsset
@@ -300,6 +369,37 @@ func (b *BaseSystem) scanSkills(projectDir string) ([]asset.InstalledAsset, erro
 	return result, nil
 }
 
+func (b *BaseSystem) scanGlobalSkills() ([]asset.InstalledAsset, error) {
+	dir := b.GlobalSkillsDir()
+	if !b.HasGlobalSkillDir() {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil
+	}
+	var result []asset.InstalledAsset
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		skillPath := filepath.Join(dir, entry.Name())
+		fm, err := parseSkillMdForScan(filepath.Join(skillPath, "SKILL.md"))
+		if err != nil {
+			continue
+		}
+		result = append(result, asset.InstalledAsset{
+			Kind:        asset.KindSkill,
+			Name:        fm.name,
+			Description: fm.description,
+			Path:        skillPath,
+			SystemName:  b.name,
+		})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	return result, nil
+}
+
 // parseSkillMdForScan is a lightweight reader that extracts name and description
 // from a SKILL.md frontmatter without going through the full handler.
 type skillScanInfo struct {
@@ -359,7 +459,11 @@ func parseSkillMdForScan(path string) (*skillScanInfo, error) {
 
 // installAgent renders the agent for this system and writes it to the agents dir.
 func (b *BaseSystem) installAgent(a asset.Asset, projectDir string, opts InstallOptions) error {
-	if b.agentsDir == "" {
+	if projectDir == "" {
+		if !b.HasGlobalAgentDir() {
+			return fmt.Errorf("system %s does not support global agents", b.displayName)
+		}
+	} else if b.agentsDir == "" {
 		return fmt.Errorf("system %s does not support agents", b.displayName)
 	}
 
@@ -368,7 +472,7 @@ func (b *BaseSystem) installAgent(a asset.Asset, projectDir string, opts Install
 		return fmt.Errorf("expected AgentDataMeta, got %T", a.Meta)
 	}
 
-	agentsPath := filepath.Join(projectDir, b.agentsDir)
+	agentsPath := b.agentDir(projectDir)
 	if err := os.MkdirAll(agentsPath, 0o755); err != nil {
 		return fmt.Errorf("creating agents dir for %s: %w", b.displayName, err)
 	}
@@ -396,12 +500,17 @@ func (b *BaseSystem) installAgent(a asset.Asset, projectDir string, opts Install
 
 // removeAgent removes an agent .md file from this system's agents directory.
 func (b *BaseSystem) removeAgent(name string, projectDir string) error {
-	if b.agentsDir == "" {
+	if projectDir == "" {
+		if !b.HasGlobalAgentDir() {
+			return nil
+		}
+	} else if b.agentsDir == "" {
 		return nil
 	}
 
 	filename := sanitizeName(name) + ".md"
-	filePath := filepath.Join(projectDir, b.agentsDir, filename)
+	agentsPath := b.agentDir(projectDir)
+	filePath := filepath.Join(agentsPath, filename)
 
 	if !pathExists(filePath) {
 		return nil // nothing to remove
@@ -412,7 +521,6 @@ func (b *BaseSystem) removeAgent(name string, projectDir string) error {
 	}
 
 	// Clean up empty agents directory, then its parent.
-	agentsPath := filepath.Join(projectDir, b.agentsDir)
 	cleanupEmptyDir(agentsPath)
 	cleanupEmptyDir(filepath.Dir(agentsPath))
 
@@ -421,11 +529,15 @@ func (b *BaseSystem) removeAgent(name string, projectDir string) error {
 
 // scanAgents finds agent .md files installed for this system.
 func (b *BaseSystem) scanAgents(projectDir string) ([]asset.InstalledAsset, error) {
-	if b.agentsDir == "" {
+	if projectDir == "" {
+		if !b.HasGlobalAgentDir() {
+			return nil, nil
+		}
+	} else if b.agentsDir == "" {
 		return nil, nil
 	}
 
-	agentsPath := filepath.Join(projectDir, b.agentsDir)
+	agentsPath := b.agentDir(projectDir)
 	entries, err := os.ReadDir(agentsPath)
 	if err != nil {
 		return nil, nil // directory doesn't exist
@@ -466,6 +578,13 @@ func (b *BaseSystem) scanAgents(projectDir string) ([]asset.InstalledAsset, erro
 	return result, nil
 }
 
+func (b *BaseSystem) agentDir(projectDir string) string {
+	if projectDir == "" {
+		return b.GlobalAgentsDir()
+	}
+	return filepath.Join(projectDir, b.agentsDir)
+}
+
 // --- MCP Installation ---
 
 // installMCP writes an MCP config entry into this system's config file.
@@ -474,13 +593,16 @@ func (b *BaseSystem) installMCP(a asset.Asset, projectDir string, opts InstallOp
 	if b.mcpConfigPath == "" {
 		return fmt.Errorf("system %s does not support MCP configuration", b.displayName)
 	}
+	if opts.Global && !b.HasGlobalMCPConfigPath() {
+		return fmt.Errorf("system %s does not support global MCP configuration", b.displayName)
+	}
 
 	meta, ok := a.Meta.(asset.MCPMeta)
 	if !ok {
 		return fmt.Errorf("expected MCPMeta, got %T", a.Meta)
 	}
 
-	configPath := b.resolveMCPConfigPath(projectDir)
+	configPath := b.resolveMCPConfigPath(projectDir, opts.Global)
 
 	// Read existing config file content (or start with empty object).
 	content, err := readConfigFile(configPath)
@@ -504,7 +626,7 @@ func (b *BaseSystem) installMCP(a asset.Asset, projectDir string, opts InstallOp
 	}
 
 	// Build the MCP config value as JSON.
-	mcpValueJSON := b.buildMCPConfig(a.Name, meta)
+	mcpValueJSON := b.buildMCPConfig(a.Name, meta, opts.Global)
 
 	// Determine the patch operation.
 	op := "add"
@@ -538,8 +660,11 @@ func (b *BaseSystem) removeMCP(name string, projectDir string) error {
 	if b.mcpConfigPath == "" {
 		return nil
 	}
+	if projectDir == "" && !b.HasGlobalMCPConfigPath() {
+		return nil
+	}
 
-	configPath := b.resolveMCPConfigPath(projectDir)
+	configPath := b.resolveMCPConfigPath(projectDir, projectDir == "")
 
 	content, err := readConfigFile(configPath)
 	if err != nil {
@@ -570,10 +695,13 @@ func (b *BaseSystem) removeMCP(name string, projectDir string) error {
 
 // buildMCPConfig produces the default MCP JSON value for stdio MCPs.
 // Systems with custom formats override Install() instead.
-func (b *BaseSystem) buildMCPConfig(name string, meta asset.MCPMeta) string {
+func (b *BaseSystem) buildMCPConfig(name string, meta asset.MCPMeta, global bool) string {
 	if meta.IsStdio() {
 		// Default: { "command": "duckrow", "args": ["env", "--mcp", ...] }
 		wrapperArgs := []string{"env", "--mcp", name, "--"}
+		if global {
+			wrapperArgs = []string{"env", "--global", "--mcp", name, "--"}
+		}
 		wrapperArgs = append(wrapperArgs, meta.Command)
 		wrapperArgs = append(wrapperArgs, meta.Args...)
 
@@ -600,7 +728,16 @@ func (b *BaseSystem) buildMCPConfig(name string, meta asset.MCPMeta) string {
 
 // resolveMCPConfigPath resolves the full path to the MCP config file,
 // checking the alternative path first.
-func (b *BaseSystem) resolveMCPConfigPath(projectDir string) string {
+func (b *BaseSystem) resolveMCPConfigPath(projectDir string, global bool) string {
+	if global {
+		if b.globalMCPConfigPathAlt != "" {
+			altPath := expandPath(b.globalMCPConfigPathAlt)
+			if _, err := os.Stat(altPath); err == nil {
+				return altPath
+			}
+		}
+		return expandPath(b.globalMCPConfigPath)
+	}
 	if b.mcpConfigPathAlt != "" {
 		altPath := filepath.Join(projectDir, b.mcpConfigPathAlt)
 		if _, err := os.Stat(altPath); err == nil {
@@ -623,6 +760,20 @@ func (b *BaseSystem) ResolveMCPConfigPathRel(projectDir string) string {
 		}
 	}
 	return b.mcpConfigPath
+}
+
+// ResolveGlobalMCPConfigPath returns the global MCP config path, checking alt first.
+func (b *BaseSystem) ResolveGlobalMCPConfigPath() string {
+	if !b.HasGlobalMCPConfigPath() {
+		return ""
+	}
+	if b.globalMCPConfigPathAlt != "" {
+		altPath := expandPath(b.globalMCPConfigPathAlt)
+		if _, err := os.Stat(altPath); err == nil {
+			return altPath
+		}
+	}
+	return expandPath(b.globalMCPConfigPath)
 }
 
 // finalizeConfig formats the JSONC AST and produces final output bytes.
@@ -671,6 +822,32 @@ func expandPath(p string) string {
 	}
 
 	return p
+}
+
+func isSafeGlobalPath(p string) bool {
+	if p == "" {
+		return false
+	}
+	if strings.Contains(p, "$") {
+		missing := false
+		_ = os.Expand(p, func(key string) string {
+			if key == "XDG_CONFIG" {
+				return ""
+			}
+			if os.Getenv(key) == "" {
+				missing = true
+			}
+			return ""
+		})
+		if missing {
+			return false
+		}
+	}
+	resolved := expandPath(p)
+	if resolved == "" || resolved == "." || resolved == string(filepath.Separator) {
+		return false
+	}
+	return filepath.IsAbs(resolved)
 }
 
 func dirExists(path string) bool {
