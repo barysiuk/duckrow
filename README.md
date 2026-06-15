@@ -6,7 +6,7 @@
   <img src="docs/images/duckrow_tui.gif" alt="duckrow TUI" width="800" />
 </p>
 
-AI coding agents like Cursor, Claude Code, OpenCode, and GitHub Copilot use **skills** — markdown files that tell them how to behave in your project. Things like code review guidelines, test generation rules, or deployment checklists. They also use **MCP servers** — external tools that agents can call at runtime to query databases, APIs, and internal services. And they use **agents** — custom subagent personas defined in markdown files with YAML frontmatter that specialize an AI tool for a particular role.
+AI coding agents like Cursor, Claude Code, OpenCode, Codex CLI, Gemini CLI, and GitHub Copilot CLI use **skills** — markdown files that tell them how to behave in your project. Things like code review guidelines, test generation rules, or deployment checklists. They also use **MCP servers** — external tools that agents can call at runtime to query databases, APIs, and internal services. And they use **agents** — custom subagent personas defined in markdown files with YAML frontmatter that specialize an AI tool for a particular role.
 
 The problem is keeping those skills, MCP configs, and agent definitions consistent. When every developer manages them by hand, they drift between repos, conventions diverge, and nobody knows what's running where.
 
@@ -76,7 +76,7 @@ Bookmarked: /Users/me/code/my-app
 $ duckrow skill install acme/skills -d .
 Installed: code-review
   Path: .agents/skills/code-review
-  Systems: OpenCode, Codex, Gemini CLI, GitHub Copilot
+  Systems: OpenCode, Codex CLI, Gemini CLI, GitHub Copilot CLI
 
 $ duckrow mcp install internal-db -d .
 Installing MCP "internal-db" from registry "my-org"...
@@ -85,6 +85,9 @@ Wrote MCP config to:
   + opencode.json           (OpenCode)
   + .mcp.json               (Claude Code)
   + .cursor/mcp.json        (Cursor)
+  + .codex/config.toml      (Codex CLI)
+  + .gemini/settings.json   (Gemini CLI)
+  + .github/mcp.json        (GitHub Copilot CLI)
 
 Updated duckrow.lock.json
 
@@ -95,7 +98,7 @@ Installed agent: deploy-specialist
   Files:
     .claude/agents/deploy-specialist.md     (Claude Code)
     .opencode/agents/deploy-specialist.md   (OpenCode)
-    .github/agents/deploy-specialist.md     (GitHub Copilot)
+    .github/agents/deploy-specialist.md     (GitHub Copilot CLI)
     .gemini/agents/deploy-specialist.md     (Gemini CLI)
 
 $ duckrow status .
@@ -104,9 +107,9 @@ Folder: /Users/me/code/my-app [tracked]
     - code-review [.agents/skills/code-review]
       Review code changes
   MCPs (1):
-    - internal-db          Query the internal database  [OpenCode, Claude Code, Cursor]
+    - internal-db          Query the internal database  [OpenCode, Claude Code, Cursor, Codex CLI, Gemini CLI, GitHub Copilot CLI]
   Agents (1):
-    - deploy-specialist    Deployment automation agent  [Claude Code, OpenCode, GitHub Copilot, Gemini CLI]
+    - deploy-specialist    Deployment automation agent  [Claude Code, OpenCode, GitHub Copilot CLI, Gemini CLI]
 
 $ duckrow skill uninstall code-review -d .
 Removed: code-review
@@ -132,6 +135,8 @@ duckrow detects which systems you use and installs skills to the right directori
 Systems with an MCP Config path support `duckrow mcp install` — duckrow writes MCP server configs directly into their config files, preserving existing content and comments.
 
 Systems with an Agents Directory support `duckrow agent install` — duckrow renders agent files directly into each system's agents directory with system-specific frontmatter overrides applied.
+
+For integrations, `duckrow systems list --global --kind mcp --json` returns the globally detected systems Duckrow can configure, so other apps do not need to duplicate system detection logic.
 
 ## Commands
 
@@ -360,7 +365,7 @@ When you run `duckrow agent install`, duckrow:
 
 1. Clones the source repo
 2. Discovers all markdown files with valid agent frontmatter (must have `name` and `description`)
-3. For each agent-capable system (Claude Code, OpenCode, GitHub Copilot, Gemini CLI), renders a system-specific version of the agent file — merging the base frontmatter with that system's override block
+3. For each agent-capable system (Claude Code, OpenCode, GitHub Copilot CLI, Gemini CLI), renders a system-specific version of the agent file — merging the base frontmatter with that system's override block
 4. Writes the rendered file directly into each system's agents directory (e.g., `.claude/agents/deploy-specialist.md`)
 5. Records the exact git commit in `duckrow.lock.json`
 

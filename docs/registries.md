@@ -425,7 +425,7 @@ When an agent name is used (not a URL or GitHub shorthand), duckrow:
 1. Searches all configured registries for an agent with that name
 2. If found in exactly one registry, reads the `source` field
 3. Clones the source repo (at the pinned commit if set, or latest otherwise)
-4. Renders the agent for each agent-capable system (Claude Code, OpenCode, GitHub Copilot, Gemini CLI)
+4. Renders the agent for each agent-capable system (Claude Code, OpenCode, GitHub Copilot CLI, Gemini CLI)
 5. Writes the rendered files into each system's agents directory
 6. Records the commit in `duckrow.lock.json`
 

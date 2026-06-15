@@ -102,6 +102,38 @@ Result fields:
 | `status` | object | Reserved for commands that wrap status output. |
 | `version` | object | Version payload for `duckrow version --json`. |
 
+Detected system object:
+
+```json
+{
+  "name": "opencode",
+  "displayName": "OpenCode",
+  "detected": true,
+  "active": true,
+  "targetable": true,
+  "supportedKinds": ["skill", "mcp", "agent"],
+  "signals": ["/path/to/project/opencode.json"],
+  "paths": {
+    "skills": "/path/to/project/.agents/skills",
+    "mcpConfig": "opencode.json",
+    "agents": "/path/to/project/.opencode/agents"
+  }
+}
+```
+
+Detected system fields:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | string | Machine-readable system name for `--systems`. |
+| `displayName` | string | Human-readable system name. |
+| `detected` | boolean | Always true for returned systems. Undetected systems are omitted. |
+| `active` | boolean | Project scope only; true when folder config signals are present. |
+| `targetable` | boolean | Whether the system can be targeted for the requested scope and kind. |
+| `supportedKinds` | array of strings | Asset kinds supported by the system. |
+| `signals` | array of strings | Config or global paths Duckrow uses for detection. |
+| `paths` | object | Relevant target paths for the requested scope/kind. |
+
 Counts fields:
 
 | Field | Type | Description |
@@ -182,6 +214,37 @@ Status fields:
 | `tracked` | boolean | Whether the folder is bookmarked. |
 | `systems` | array of strings | Active systems detected in the folder. Omitted when none are active. |
 | `assets` | object | Map from asset kind to arrays of asset objects. |
+
+## Systems
+
+```bash
+duckrow systems list --json
+duckrow systems list --global --kind mcp --json
+```
+
+```json
+{
+  "ok": true,
+  "action": "systems.list",
+  "kind": "mcp",
+  "global": true,
+  "systems": [
+    {
+      "name": "opencode",
+      "displayName": "OpenCode",
+      "detected": true,
+      "targetable": true,
+      "supportedKinds": ["skill", "mcp", "agent"],
+      "signals": ["/Users/me/.config/opencode"],
+      "paths": {
+        "mcpConfig": "/Users/me/.config/opencode/opencode.json"
+      }
+    }
+  ]
+}
+```
+
+`systems` contains detected systems only. If no systems are detected for the requested scope and kind, `systems` is an empty array and the command still exits successfully.
 
 ## Asset Lists
 

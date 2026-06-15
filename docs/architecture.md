@@ -25,10 +25,10 @@ A third component, the **Orchestrator**, coordinates these two during lifecycle 
       | SkillHandler   |        | OpenCode      |
       | MCPHandler     |        | Cursor        |
       | AgentHandler   |        | Claude Code   |
-      | (future kinds) |        | Copilot       |
-      +----------------+        | Codex         |
-                                | Gemini CLI    |
-						| (future tools)|
+      | (future kinds) |        | Copilot CLI   |
+      +----------------+        | Codex CLI     |
+      						| Gemini CLI    |
+                                | (future tools)|
                                 +---------------+
 ```
 
@@ -75,7 +75,7 @@ The two key responsibilities of a handler:
 
 **MCP Servers** are config-only assets. An MCP is defined in a registry manifest with a command, args, and environment variables. MCPs are not stored on disk as files -- they are written into system-specific config files (e.g., `.cursor/mcp.json`, `opencode.json`, `.codex/config.toml`).
 
-**Agents** are file-based assets with per-system rendering. An agent is a single markdown file with YAML frontmatter defining a specialized persona. Unlike skills, agents do NOT have a canonical copy on disk -- each agent-capable system (Claude Code, OpenCode, GitHub Copilot, Gemini CLI) gets its own rendered file in its agents directory (e.g., `.claude/agents/`, `.opencode/agents/`). The rendering process merges base frontmatter with system-specific override blocks, passing all field values through verbatim.
+**Agents** are file-based assets with per-system rendering. An agent is a single markdown file with YAML frontmatter defining a specialized persona. Unlike skills, agents do NOT have a canonical copy on disk -- each agent-capable system (Claude Code, OpenCode, GitHub Copilot CLI, Gemini CLI) gets its own rendered file in its agents directory (e.g., `.claude/agents/`, `.opencode/agents/`). The rendering process merges base frontmatter with system-specific override blocks, passing all field values through verbatim.
 
 These differences -- file-based, config-only, and rendered-per-system -- are handled entirely within the handler implementations. The orchestrator and TUI don't need to care.
 
@@ -117,7 +117,7 @@ Systems that need custom behavior override specific methods. For example, OpenCo
 
 ### Universal vs. Non-Universal
 
-Universal systems share the `.agents/skills/` directory directly. When a skill is installed, it is copied once to `.agents/skills/<name>/`, and all four universal systems (OpenCode, Copilot, Codex, Gemini CLI) see it immediately.
+Universal systems share the `.agents/skills/` directory directly. When a skill is installed, it is copied once to `.agents/skills/<name>/`, and all four universal systems (OpenCode, GitHub Copilot CLI, Codex CLI, Gemini CLI) see it immediately.
 
 Non-universal systems have their own skills directory (e.g., `.cursor/skills/`). The orchestrator creates symlinks from the system's directory to the canonical `.agents/skills/` copy, so the skill content is never duplicated.
 

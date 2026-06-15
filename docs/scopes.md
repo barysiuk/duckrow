@@ -65,6 +65,11 @@ installed systems that support the asset kind. It does not fall back to all know
 systems. If no compatible systems are detected, the command fails with a message
 that suggests using `--systems`.
 
+Use `duckrow systems list --global --kind mcp --json` to inspect which globally
+detected systems Duckrow can target for an asset kind. Unlike install/sync, this
+discovery command exits successfully with an empty `systems` array when nothing
+is detected.
+
 This differs intentionally from some project-local behavior, where writes are
 limited to a project directory and broader fallbacks are safer.
 
