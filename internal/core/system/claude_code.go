@@ -21,7 +21,7 @@ func NewClaudeCode() *ClaudeCode {
 		configSignals:       []string{"CLAUDE.md", ".claude", ".mcp.json"},
 		supportedKinds:      []asset.Kind{asset.KindSkill, asset.KindMCP, asset.KindAgent},
 		mcpConfigPath:       ".mcp.json",
-		globalMCPConfigPath: "~/.claude/.mcp.json",
+		globalMCPConfigPath: "~/.claude.json",
 		mcpConfigKey:        "mcpServers",
 	}}
 }
