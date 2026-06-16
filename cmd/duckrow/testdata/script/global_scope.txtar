@@ -26,27 +26,38 @@ stderr 'mutually exclusive'
 stderr 'no compatible systems detected'
 
 # Explicit global MCP install writes user-level config and global state only.
-exec duckrow mcp install nexus --global --systems opencode --json
+exec duckrow mcp install nexus --global --systems opencode,claude-code --json
 stdout '"global": true'
 exists .duckrow/global.lock.json
 ! exists duckrow.lock.json
 exists .config/opencode/opencode.json
+exists .claude.json
+! exists .claude/.mcp.json
 file-contains .config/opencode/opencode.json 'nexus'
 file-contains .config/opencode/opencode.json '--global'
+file-contains .claude.json 'mcpServers'
+file-contains .claude.json 'nexus'
+file-contains .claude.json '--global'
 file-contains .duckrow/global.lock.json '"systems"'
 file-contains .duckrow/global.lock.json 'opencode'
+file-contains .duckrow/global.lock.json 'claude-code'
 
 exec duckrow mcp list --global --json
 stdout '"name": "nexus"'
 stdout '"systems"'
 stdout '"opencode"'
+stdout '"claude-code"'
 
 # Sync restores missing global MCP config from global state.
 rm .config/opencode/opencode.json
+rm .claude.json
 exec duckrow mcp sync --global --force --json
 stdout '"global": true'
 exists .config/opencode/opencode.json
+exists .claude.json
+! exists .claude/.mcp.json
 file-contains .config/opencode/opencode.json 'nexus'
+file-contains .claude.json 'nexus'
 
 # Global skills use system global skill dirs and global state.
 exec duckrow skill install https://github.com/test-owner/global-skill --global --systems opencode,claude-code --json
@@ -85,16 +96,20 @@ exists .claude/agents/global-agent.md
 rm .config/opencode/skills/global-review/SKILL.md
 rm .config/opencode/agents/global-agent.md
 rm .config/opencode/opencode.json
+rm .claude.json
 exec duckrow sync --global --force --json
 stdout '"global": true'
 exists .config/opencode/skills/global-review/SKILL.md
 exists .config/opencode/agents/global-agent.md
 exists .config/opencode/opencode.json
+exists .claude.json
+! exists .claude/.mcp.json
 
 # Global uninstall removes configs/files and updates global state.
 exec duckrow mcp uninstall nexus --global --json
 stdout '"global": true'
 ! file-contains .config/opencode/opencode.json 'nexus'
+! file-contains .claude.json 'nexus'
 ! file-contains .duckrow/global.lock.json '"name": "nexus"'
 
 exec duckrow skill uninstall global-review --global --json

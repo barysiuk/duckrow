@@ -146,6 +146,26 @@ func TestSystemFields(t *testing.T) {
 	}
 }
 
+func TestClaudeCodeGlobalMCPConfigPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	claude, ok := ByName("claude-code")
+	if !ok {
+		t.Fatal("Claude Code system not found")
+	}
+
+	resolver, ok := claude.(interface{ ResolveGlobalMCPConfigPath() string })
+	if !ok {
+		t.Fatal("Claude Code does not expose global MCP config path")
+	}
+
+	want := filepath.Join(home, ".claude.json")
+	if got := resolver.ResolveGlobalMCPConfigPath(); got != want {
+		t.Errorf("ResolveGlobalMCPConfigPath() = %q, want %q", got, want)
+	}
+}
+
 func TestIsActiveInFolder(t *testing.T) {
 	dir := t.TempDir()
 
