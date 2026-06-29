@@ -437,6 +437,16 @@ func (m assetWizardModel) selectedTargetSystems() []system.System {
 	return systems
 }
 
+func sourceAssetInstallOptions(folder string, targetSystems []system.System, name string, commit string, includeInternal bool) core.OrchestratorInstallOptions {
+	return core.OrchestratorInstallOptions{
+		TargetDir:       folder,
+		TargetSystems:   targetSystems,
+		IncludeInternal: includeInternal,
+		NameFilter:      name,
+		Commit:          commit,
+	}
+}
+
 func (m assetWizardModel) canAutoInstall() bool {
 	return m.asset.Kind == asset.KindSkill && len(m.systemBoxes) == 0
 }
@@ -798,12 +808,8 @@ func (m *assetWizardModel) startInstall() tea.Cmd {
 			}
 
 			targetSystems := m.selectedTargetSystems()
-			results, err := app.orch.InstallFromSource(source, asset.KindSkill, core.OrchestratorInstallOptions{
-				TargetDir:       folder,
-				TargetSystems:   targetSystems,
-				IncludeInternal: true,
-				Commit:          registryCommit,
-			})
+			results, err := app.orch.InstallFromSource(source, asset.KindSkill,
+				sourceAssetInstallOptions(folder, targetSystems, assetInfo.Entry.Name, registryCommit, true))
 			if err != nil {
 				return assetInstalledMsg{kind: assetInfo.Kind, name: assetInfo.Entry.Name, folder: folder, err: err}
 			}
@@ -875,11 +881,8 @@ func (m *assetWizardModel) startInstall() tea.Cmd {
 			}
 
 			targetSystems := m.selectedTargetSystems()
-			results, err := app.orch.InstallFromSource(source, asset.KindAgent, core.OrchestratorInstallOptions{
-				TargetDir:     folder,
-				TargetSystems: targetSystems,
-				Commit:        registryCommit,
-			})
+			results, err := app.orch.InstallFromSource(source, asset.KindAgent,
+				sourceAssetInstallOptions(folder, targetSystems, assetInfo.Entry.Name, registryCommit, false))
 			if err != nil {
 				return assetInstalledMsg{kind: assetInfo.Kind, name: assetInfo.Entry.Name, folder: folder, err: err}
 			}

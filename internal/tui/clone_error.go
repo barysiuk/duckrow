@@ -288,11 +288,8 @@ func (m cloneErrorModel) retryInstallCmd(app *App, url string) tea.Cmd {
 		}
 
 		orch := core.NewOrchestrator()
-		results, err := orch.InstallFromSource(source, assetInfo.Kind, core.OrchestratorInstallOptions{
-			TargetDir:       folder,
-			TargetSystems:   targetSystems,
-			IncludeInternal: true,
-		})
+		results, err := orch.InstallFromSource(source, assetInfo.Kind,
+			sourceAssetInstallOptions(folder, targetSystems, assetInfo.Entry.Name, "", true))
 		if err != nil {
 			// Check if this is a clone error (clone itself failed).
 			if ce, ok := core.IsCloneError(err); ok {
