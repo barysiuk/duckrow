@@ -475,3 +475,165 @@ func TestApplyCloneURLOverride(t *testing.T) {
 		}
 	})
 }
+
+// TestParseSource_NonGitHubHosts covers Azure DevOps and GitLab (including
+// nested subgroups and /-/tree/ browse URLs), plus GitHub regression cases.
+// The clone URL is the load-bearing field: it must resolve to a URL git can
+// actually clone. Owner/Repo are lock-file / override metadata.
+func TestParseSource_NonGitHubHosts(t *testing.T) {
+	cases := []struct {
+		name     string
+		input    string
+		owner    string
+		repo     string
+		cloneURL string
+		ref      string
+		subPath  string
+	}{
+		// --- Azure DevOps ---
+		{
+			name:     "azure https",
+			input:    "https://dev.azure.com/myorg/myproject/_git/myrepo",
+			owner:    "myorg",
+			repo:     "myrepo",
+			cloneURL: "https://dev.azure.com/myorg/myproject/_git/myrepo",
+		},
+		{
+			name:     "azure legacy visualstudio host",
+			input:    "https://myorg.visualstudio.com/myproject/_git/myrepo",
+			owner:    "myorg",
+			repo:     "myrepo",
+			cloneURL: "https://myorg.visualstudio.com/myproject/_git/myrepo",
+		},
+		{
+			name:     "azure ssh",
+			input:    "git@ssh.dev.azure.com:v3/myorg/myproject/myrepo",
+			owner:    "myorg",
+			repo:     "myrepo",
+			cloneURL: "git@ssh.dev.azure.com:v3/myorg/myproject/myrepo",
+		},
+		// --- GitLab ---
+		{
+			name:     "gitlab subgroup https",
+			input:    "https://gitlab.com/group/subgroup/repo",
+			owner:    "group",
+			repo:     "repo",
+			cloneURL: "https://gitlab.com/group/subgroup/repo.git",
+		},
+		{
+			name:     "gitlab deeply nested subgroup",
+			input:    "https://gitlab.com/group/sub1/sub2/repo",
+			owner:    "group",
+			repo:     "repo",
+			cloneURL: "https://gitlab.com/group/sub1/sub2/repo.git",
+		},
+		{
+			name:     "gitlab browse url with ref and subpath",
+			input:    "https://gitlab.com/owner/repo/-/tree/main/skills/x",
+			owner:    "owner",
+			repo:     "repo",
+			cloneURL: "https://gitlab.com/owner/repo.git",
+			ref:      "main",
+			subPath:  "skills/x",
+		},
+		{
+			name:     "gitlab subgroup browse url with ref",
+			input:    "https://gitlab.com/group/subgroup/repo/-/tree/dev/a/b",
+			owner:    "group",
+			repo:     "repo",
+			cloneURL: "https://gitlab.com/group/subgroup/repo.git",
+			ref:      "dev",
+			subPath:  "a/b",
+		},
+		{
+			name:     "gitlab subgroup ssh",
+			input:    "git@gitlab.com:group/subgroup/repo.git",
+			owner:    "group",
+			repo:     "repo",
+			cloneURL: "git@gitlab.com:group/subgroup/repo.git",
+		},
+		// --- GitHub regression: must stay unchanged ---
+		{
+			name:     "github https bare",
+			input:    "https://github.com/vercel-labs/agent-skills",
+			owner:    "vercel-labs",
+			repo:     "agent-skills",
+			cloneURL: "https://github.com/vercel-labs/agent-skills.git",
+		},
+		{
+			name:     "github tree ref and subpath",
+			input:    "https://github.com/owner/repo/tree/main/skills/x",
+			owner:    "owner",
+			repo:     "repo",
+			cloneURL: "https://github.com/owner/repo.git",
+			ref:      "main",
+			subPath:  "skills/x",
+		},
+		{
+			name:     "github ssh",
+			input:    "git@github.com:owner/repo.git",
+			owner:    "owner",
+			repo:     "repo",
+			cloneURL: "git@github.com:owner/repo.git",
+		},
+		// --- host-gating regression guards (tribunal findings F1/F2/F5) ---
+		{
+			name:     "github repo literally named _git is not azure",
+			input:    "https://github.com/owner/_git",
+			owner:    "owner",
+			repo:     "_git",
+			cloneURL: "https://github.com/owner/_git.git",
+		},
+		{
+			name:     "github blob url with dash directory does not misparse",
+			input:    "https://github.com/owner/repo/blob/main/-/foo",
+			owner:    "owner",
+			repo:     "repo",
+			cloneURL: "https://github.com/owner/repo.git",
+		},
+		{
+			name:     "azure legacy vs-ssh host",
+			input:    "git@vs-ssh.visualstudio.com:v3/org/project/repo",
+			owner:    "org",
+			repo:     "repo",
+			cloneURL: "git@vs-ssh.visualstudio.com:v3/org/project/repo",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src, err := ParseSource(tc.input)
+			if err != nil {
+				t.Fatalf("ParseSource(%q) error: %v", tc.input, err)
+			}
+			if src.Owner != tc.owner {
+				t.Errorf("Owner = %q, want %q", src.Owner, tc.owner)
+			}
+			if src.Repo != tc.repo {
+				t.Errorf("Repo = %q, want %q", src.Repo, tc.repo)
+			}
+			if src.CloneURL != tc.cloneURL {
+				t.Errorf("CloneURL = %q, want %q", src.CloneURL, tc.cloneURL)
+			}
+			if src.Ref != tc.ref {
+				t.Errorf("Ref = %q, want %q", src.Ref, tc.ref)
+			}
+			if src.SubPath != tc.subPath {
+				t.Errorf("SubPath = %q, want %q", src.SubPath, tc.subPath)
+			}
+		})
+	}
+}
+
+// TestParseSource_RejectsUnsupportedSchemes locks in that non-git URL schemes
+// are rejected rather than turned into a clonable URL (tribunal findings F3/F6).
+func TestParseSource_RejectsUnsupportedSchemes(t *testing.T) {
+	for _, in := range []string{
+		"file:///etc/passwd",
+		"ssh://git@github.com/owner/repo.git",
+	} {
+		if _, err := ParseSource(in); err == nil {
+			t.Errorf("ParseSource(%q) = nil error, want rejection", in)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -23,6 +24,11 @@ var ownerRepoPathPattern = regexp.MustCompile(`^([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-
 //   - "git@host:owner/repo.git"           → SSH git URL
 //   - "https://github.com/owner/repo"     → HTTPS git URL
 //   - "https://gitlab.com/owner/repo"     → GitLab HTTPS URL
+//   - "https://gitlab.com/group/sub/repo" → GitLab subgroup (nested namespace)
+//   - "https://gitlab.com/o/r/-/tree/ref/path" → GitLab browse URL (ref + subpath)
+//   - "https://dev.azure.com/org/proj/_git/repo" → Azure DevOps HTTPS
+//   - "https://org.visualstudio.com/proj/_git/repo" → Azure DevOps (legacy host)
+//   - "git@ssh.dev.azure.com:v3/org/proj/repo" → Azure DevOps SSH
 //   - "https://git.example.com/owner/repo" → Any git host HTTPS URL
 //
 // Local paths (./foo, ../foo, /foo, ~/foo) are explicitly rejected.
@@ -120,8 +126,8 @@ func ParseSource(input string) (*ParsedSource, error) {
 
 func parseSSHSource(input string) (*ParsedSource, error) {
 	// git@github.com:owner/repo.git
-	// git@gitlab.com:owner/repo.git
-	// git@git.internal.co:owner/repo.git
+	// git@gitlab.com:group/subgroup/repo.git   (GitLab subgroup)
+	// git@ssh.dev.azure.com:v3/org/project/repo (Azure DevOps)
 	parts := strings.SplitN(input, ":", 2)
 	if len(parts) != 2 {
 		return nil, fmt.Errorf("invalid SSH URL: %q", input)
@@ -129,17 +135,27 @@ func parseSSHSource(input string) (*ParsedSource, error) {
 
 	host := strings.TrimPrefix(parts[0], "git@")
 	repoPath := strings.TrimSuffix(parts[1], ".git")
-	segments := strings.SplitN(repoPath, "/", 2)
+	segments := strings.Split(repoPath, "/")
 
+	// SSH URLs clone verbatim — git handles the full path. Owner/Repo are
+	// only metadata (lock key, clone-URL override lookup).
 	result := &ParsedSource{
 		Type:     SourceTypeGit,
 		Host:     host,
 		CloneURL: input,
 	}
 
-	if len(segments) == 2 {
+	isAzure := host == "ssh.dev.azure.com" || strings.HasSuffix(host, ".visualstudio.com")
+	switch {
+	case isAzure && len(segments) >= 4 && segments[0] == "v3":
+		// v3/{org}/{project}/{repo} — org is the owner, repo is the last segment.
+		result.Owner = segments[1]
+		result.Repo = segments[len(segments)-1]
+	case len(segments) >= 2:
+		// GitHub (owner/repo) and GitLab subgroups (group/.../repo):
+		// the project is always the last segment, the namespace root the first.
 		result.Owner = segments[0]
-		result.Repo = segments[1]
+		result.Repo = segments[len(segments)-1]
 	}
 
 	return result, nil
@@ -178,32 +194,80 @@ func parseHTTPSource(input string) (*ParsedSource, error) {
 		return nil, fmt.Errorf("invalid URL: %w", err)
 	}
 
-	// Parse path segments: /owner/repo[/tree/branch/subpath]
 	pathParts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	result := &ParsedSource{Type: SourceTypeGit, Host: u.Host}
 
-	result := &ParsedSource{
-		Type: SourceTypeGit,
-		Host: u.Host,
+	// cloneURL builds a canonical clone URL from project path segments,
+	// dropping any query/fragment the browser URL may carry.
+	cloneURL := func(projectSegs []string) string {
+		return fmt.Sprintf("%s://%s/%s.git", u.Scheme, u.Host, strings.Join(projectSegs, "/"))
 	}
 
-	if len(pathParts) >= 2 {
-		result.Owner = pathParts[0]
-		result.Repo = strings.TrimSuffix(pathParts[1], ".git")
-
-		cloneURL := fmt.Sprintf("https://%s/%s/%s.git", u.Host, result.Owner, result.Repo)
-		result.CloneURL = cloneURL
-
-		// Handle /tree/branch/subpath pattern
-		if len(pathParts) >= 4 && pathParts[2] == "tree" {
-			result.Ref = pathParts[3]
-			if len(pathParts) > 4 {
-				result.SubPath = strings.Join(pathParts[4:], "/")
-			}
-		}
-	} else {
-		// Not a recognizable owner/repo URL, use as-is
+	if len(pathParts) < 2 {
+		// Not a recognizable owner/repo URL, use as-is.
 		result.CloneURL = input
+		return result, nil
 	}
 
+	// GitHub uses the strict host/owner/repo[/tree/branch/subpath] model. The
+	// Azure/GitLab/subgroup heuristics run only for non-GitHub hosts, so a repo
+	// or path segment literally named "_git" or "-" on github.com is never
+	// misparsed as an Azure/GitLab URL.
+	if u.Host != "github.com" {
+		// Azure DevOps: .../{org}/{project}/_git/{repo}. The repo lives right
+		// after "_git" (never the first segment); the full path clones as-is.
+		if gitIdx := slices.Index(pathParts, "_git"); gitIdx >= 1 && gitIdx+1 < len(pathParts) {
+			result.Repo = strings.TrimSuffix(pathParts[gitIdx+1], ".git")
+			// org is the host subdomain (legacy {org}.visualstudio.com) or the
+			// first path segment (dev.azure.com/{org}/...).
+			if org, ok := strings.CutSuffix(u.Host, ".visualstudio.com"); ok {
+				result.Owner = org
+			} else {
+				result.Owner = pathParts[0]
+			}
+			result.CloneURL = fmt.Sprintf("%s://%s%s", u.Scheme, u.Host, u.Path)
+			return result, nil
+		}
+
+		// GitLab browse URL: /{namespace...}/{repo}/-/tree/{ref}/{subpath}.
+		// Everything before the "-" separator is the project path (clone
+		// target); everything after carries tree/ref/subpath.
+		if dashIdx := slices.Index(pathParts, "-"); dashIdx >= 2 {
+			project := pathParts[:dashIdx]
+			result.Owner = project[0]
+			result.Repo = strings.TrimSuffix(project[len(project)-1], ".git")
+			result.CloneURL = cloneURL(project)
+			if rest := pathParts[dashIdx+1:]; len(rest) >= 2 && rest[0] == "tree" {
+				result.Ref = rest[1]
+				if len(rest) > 2 {
+					result.SubPath = strings.Join(rest[2:], "/")
+				}
+			}
+			return result, nil
+		}
+
+		// Nested namespace (GitLab subgroups, self-hosted): the whole path is
+		// the project, unless it is a /tree/ subpath URL (handled below).
+		if len(pathParts) > 2 && pathParts[2] != "tree" {
+			project := slices.Clone(pathParts)
+			project[len(project)-1] = strings.TrimSuffix(project[len(project)-1], ".git")
+			result.Owner = project[0]
+			result.Repo = project[len(project)-1]
+			result.CloneURL = cloneURL(project)
+			return result, nil
+		}
+	}
+
+	// GitHub-style host/owner/repo[/tree/branch/subpath]. Also covers
+	// non-GitHub 2-segment repos and /tree/ subpath URLs (Gitea, self-hosted).
+	result.Owner = pathParts[0]
+	result.Repo = strings.TrimSuffix(pathParts[1], ".git")
+	result.CloneURL = cloneURL([]string{result.Owner, result.Repo})
+	if len(pathParts) >= 4 && pathParts[2] == "tree" {
+		result.Ref = pathParts[3]
+		if len(pathParts) > 4 {
+			result.SubPath = strings.Join(pathParts[4:], "/")
+		}
+	}
 	return result, nil
 }
